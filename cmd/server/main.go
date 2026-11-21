@@ -1,0 +1,108 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Srlily/TMP-API/go/internal/api/handlers"
+	"github.com/Srlily/TMP-API/go/internal/api/router"
+	"github.com/Srlily/TMP-API/go/internal/cache"
+	"github.com/Srlily/TMP-API/go/internal/clients/external"
+	"github.com/Srlily/TMP-API/go/internal/clients/truckersmp"
+	"github.com/Srlily/TMP-API/go/internal/config"
+	"github.com/Srlily/TMP-API/go/internal/repositories"
+	"github.com/Srlily/TMP-API/go/internal/services"
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	configPath := os.Getenv("CONFIG_PATH")
+	if configPath == "" {
+		configPath = "config.yaml"
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.Log.Level)); err != nil {
+		return fmt.Errorf("invalid log level: %w", err)
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
+	gin.SetMode(cfg.Server.Mode)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	repo, err := repositories.New(ctx, cfg.DatabaseURL(), cfg.Database.MaxConns)
+	if err != nil {
+		return err
+	}
+	defer repo.Close()
+	redisClient := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr, Password: cfg.Redis.Password, DB: cfg.Redis.DB, DialTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second})
+	cacheStore := cache.New(redisClient)
+	defer cacheStore.Close()
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if err := cacheStore.Ping(pingCtx); err != nil {
+		cancel()
+		return fmt.Errorf("ping redis: %w", err)
+	}
+	cancel()
+
+	httpClient := external.New(cfg.HTTP.Timeout.Duration, cfg.HTTP.Retries, cfg.HTTP.RetryBackoff.Duration, cfg.HTTP.RequestsPerMinute)
+	tmp := truckersmp.New(cfg.TruckersMP.BaseURL, httpClient)
+	mapClient := external.NewMapClient(cfg.TruckersMP.MapURL, httpClient)
+	steam := external.NewSteamClient(cfg.Steam.BaseURL, httpClient)
+	ai := external.NewAIClient(httpClient, cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Model, cfg.AI.Prompt)
+	baidu := external.NewBaiduClient(httpClient, cfg.Baidu.AppID, cfg.Baidu.Key)
+	translation := services.NewTranslationService(cacheStore, ai, baidu, cfg.Cache.TranslationTTL.Duration)
+	player := services.NewPlayerService(repo, cacheStore, tmp, translation, cfg.Cache.PlayerTTL.Duration)
+	vtc := services.NewVTCService(repo, cacheStore, tmp, cfg.Cache.VTCTTL.Duration, cfg.Cache.MemberTTL.Duration)
+	query := services.NewQueryService(repo)
+	syncService := services.NewSyncService(repo, tmp, mapClient, steam)
+
+	handler := router.New(router.Dependencies{Player: player, VTC: vtc, Query: query, Translation: translation,
+		Health: handlers.NewHealthHandler(repo, cacheStore), APIKey: cfg.Security.APIKey,
+		RateLimitEnabled: cfg.RateLimit.Enabled, RateLimitRPM: cfg.RateLimit.RequestsPerMinute, RateLimitBurst: cfg.RateLimit.Burst})
+	server := &http.Server{Addr: fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port), Handler: handler,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+
+	if cfg.Sync.Enabled {
+		scheduler := services.NewScheduler(syncService, repo, cfg.Sync.ServerInterval.Duration, cfg.Sync.MapInterval.Duration, cfg.Sync.VersionInterval.Duration, cfg.Sync.DLCInterval.Duration)
+		scheduler.Start(ctx)
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("HTTP server listening", "addr", server.Addr)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		stop()
+		return err
+	}
+	stop()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout.Duration)
+	defer shutdownCancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown server: %w", err)
+	}
+	return nil
+}

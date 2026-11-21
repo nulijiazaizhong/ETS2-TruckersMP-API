@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: TMP API
+  version: 2.0.0
+  description: TruckersMP 玩家、服务器、VTC、地图与 DLC 数据服务。
+servers:
+  - url: /
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: 进程存活检查
+      responses:
+        "200": {description: 存活}
+  /ready:
+    get:
+      tags: [Health]
+      summary: 数据库和 Redis 就绪检查
+      responses:
+        "200": {description: 就绪}
+        "503": {description: 未就绪}
+  /api/v1/player/info:
+    get:
+      tags: [Player]
+      summary: 玩家详情
+      parameters: [{$ref: "#/components/parameters/TmpID"}]
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/player/mileage:
+    get:
+      tags: [Player]
+      summary: 批量玩家里程
+      parameters:
+        - name: tmpIdList
+          in: query
+          required: true
+          schema: {type: string, example: "1,2,3"}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+  /api/v1/statistics/mileageRankingList:
+    get:
+      tags: [Player]
+      summary: 玩家里程排行
+      parameters:
+        - {name: rankingType, in: query, required: true, schema: {type: integer, enum: [1, 2]}}
+        - {name: tmpId, in: query, schema: {type: integer, minimum: 1}}
+        - {name: rankingCount, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 10}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+  /api/v1/server/list:
+    get:
+      tags: [Server]
+      summary: 服务器列表
+      parameters:
+        - {name: isOnline, in: query, schema: {type: boolean}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+  /api/v1/server/info:
+    get:
+      tags: [Server]
+      summary: 服务器详情
+      parameters: [{$ref: "#/components/parameters/ServerID"}]
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/vtc/info:
+    get:
+      tags: [VTC]
+      summary: VTC 详情
+      parameters: [{$ref: "#/components/parameters/VtcID"}]
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/vtc/memberAll:
+    get:
+      tags: [VTC]
+      summary: VTC 全部成员
+      parameters: [{$ref: "#/components/parameters/VtcID"}]
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+  /api/v1/map/playerList:
+    get:
+      tags: [Map]
+      summary: 在线地图玩家
+      parameters:
+        - {name: serverId, in: query, schema: {type: integer}}
+        - {name: tmpName, in: query, schema: {type: string}}
+        - {name: tmpId, in: query, schema: {type: integer}}
+        - {name: tmpIdList, in: query, schema: {type: string}}
+        - {name: aAxisX, in: query, schema: {type: integer}}
+        - {name: aAxisY, in: query, schema: {type: integer}}
+        - {name: bAxisX, in: query, schema: {type: integer}}
+        - {name: bAxisY, in: query, schema: {type: integer}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+  /api/v1/map/marker:
+    get:
+      tags: [Map]
+      summary: 地图标点
+      parameters:
+        - {name: mapType, in: query, required: true, schema: {type: integer, enum: [1, 2]}}
+        - {name: type, in: query, schema: {type: integer}}
+        - {name: parentId, in: query, schema: {type: integer, format: int64}}
+        - {name: name, in: query, schema: {type: string}}
+        - {name: aAxisX, in: query, schema: {type: number}}
+        - {name: aAxisY, in: query, schema: {type: number}}
+        - {name: bAxisX, in: query, schema: {type: number}}
+        - {name: bAxisY, in: query, schema: {type: number}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+  /api/v1/map/playerHistory:
+    get:
+      tags: [Map]
+      summary: 玩家历史轨迹
+      parameters:
+        - {$ref: "#/components/parameters/TmpID"}
+        - {$ref: "#/components/parameters/ServerID"}
+        - {name: startTime, in: query, required: true, schema: {type: string, example: "2026-01-01 00:00:00"}}
+        - {name: endTime, in: query, required: true, schema: {type: string, example: "2026-01-02 00:00:00"}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+  /api/v1/dlc/list:
+    get:
+      tags: [DLC]
+      summary: Steam DLC 列表
+      parameters:
+        - {name: type, in: query, schema: {type: integer, minimum: 1, maximum: 6}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+  /api/v1/other/tmpVersion:
+    get:
+      tags: [Other]
+      summary: TruckersMP 版本
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/other/translation:
+    get:
+      tags: [Other]
+      summary: 翻译文本
+      parameters:
+        - {name: text, in: query, required: true, schema: {type: string, maxLength: 5000}}
+      responses:
+        "200": {$ref: "#/components/responses/Success"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+components:
+  parameters:
+    TmpID:
+      name: tmpId
+      in: query
+      required: true
+      schema: {type: integer, minimum: 1}
+    VtcID:
+      name: vtcId
+      in: query
+      required: true
+      schema: {type: integer, minimum: 1}
+    ServerID:
+      name: serverId
+      in: query
+      required: true
+      schema: {type: integer, minimum: 1}
+  responses:
+    Success:
+      description: 成功，data 类型随接口变化
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Response"}
+    BadRequest:
+      description: 参数错误
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Response"}
+    NotFound:
+      description: 数据不存在
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Response"}
+  schemas:
+    Response:
+      type: object
+      required: [code, msg, data]
+      properties:
+        code: {type: integer, examples: [200, 400, 500, 10001, 10002, 10003]}
+        msg: {type: string}
+        data: {}

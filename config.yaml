@@ -1,0 +1,54 @@
+server:
+  host: 0.0.0.0
+  port: 9100
+  mode: release
+  shutdown_timeout: 10s
+log:
+  level: info
+database:
+  host: localhost
+  port: 5432
+  user: tmpapi
+  password: ""
+  name: tmpapi
+  sslmode: disable
+  max_conns: 20
+redis:
+  addr: localhost:6379
+  password: ""
+  db: 0
+http:
+  timeout: 10s
+  retries: 2
+  retry_backoff: 500ms
+  requests_per_minute: 50
+cache:
+  player_ttl: 5m
+  vtc_ttl: 24h
+  member_ttl: 10m
+  translation_ttl: 720h
+rate_limit:
+  enabled: true
+  requests_per_minute: 120
+  burst: 30
+security:
+  api_key: ""
+sync:
+  enabled: true
+  server_interval: 1m
+  map_interval: 1m
+  version_interval: 10m
+  dlc_interval: 1h
+truckersmp:
+  base_url: https://api.truckersmp.com
+  map_url: https://tracker.ets2map.com/v3/fullmap
+steam:
+  base_url: https://store.steampowered.com/api/appdetails
+ai:
+  base_url: https://openrouter.ai/api/v1
+  api_key: ""
+  model: openai/gpt-4o-mini
+  prompt: "Translate the following text into Simplified Chinese. Return only the translation."
+baidu:
+  app_id: ""
+  key: ""

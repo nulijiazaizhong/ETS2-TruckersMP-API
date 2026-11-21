@@ -1,0 +1,77 @@
+# TMP API（Go 重构版）
+
+基于 Gin、PostgreSQL、Redis 和标准库 `net/http` 的 TruckersMP 数据服务。原 Java 项目保留在上级目录，本目录可独立构建和部署。
+
+## 目录
+
+```text
+cmd/server/                 进程入口、依赖装配、优雅停机
+internal/api/handlers/      请求校验与统一响应
+internal/api/middleware/    请求日志、限流、鉴权、恢复、CORS
+internal/api/router/        /api/v1 路由
+internal/clients/           TruckersMP、地图、Steam 和翻译客户端
+internal/services/          业务处理、缓存策略、增量同步、调度
+internal/repositories/      PostgreSQL 读写
+internal/models/            统一领域模型
+internal/cache/             Redis JSON 缓存
+internal/config/            YAML + 环境变量配置
+migrations/                 PostgreSQL 表结构和初始地图数据
+docs/openapi.yaml           OpenAPI 3.1 文档
+```
+
+## 启动
+
+要求 Go 1.26+（仅源码构建）或 Docker Compose v2。
+
+```bash
+cp .env.example .env
+# 修改两个 please-change-me 密码
+docker compose up -d --build
+```
+
+服务地址为 `http://localhost:9100`，文档为 `http://localhost:9100/docs`，原始规范为 `http://localhost:9100/docs/openapi.yaml`。
+
+本地开发需自备 PostgreSQL 和 Redis，先执行 `migrations/001_schema.sql` 与 `002_data.sql`：
+
+```bash
+go run ./cmd/server
+```
+
+`config.yaml` 提供默认配置，环境变量优先。常用变量包括 `PORT`、`DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_ADDR`、`REDIS_PASSWORD`、`LOG_LEVEL`、`SYNC_ENABLED`、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_RPM`、`HTTP_RPM`、`AI_API_KEY`、`BAIDU_TRANSLATE_APP_ID` 和 `BAIDU_TRANSLATE_KEY`。
+
+设置 `API_KEY` 后，`/api/v1/` 接口需携带 `X-API-Key` 或 `Authorization: Bearer <key>`；健康检查和文档保持公开。
+
+## API
+
+所有业务接口使用 `/api/v1` 前缀，响应统一为 `{ "code": 200, "msg": "操作成功", "data": ... }`。
+
+| 方法与路径 | 功能 |
+| --- | --- |
+| `GET /player/info?tmpId=` | 玩家信息，30 分钟数据库新鲜度 + Redis 缓存 |
+| `GET /player/mileage?tmpIdList=1,2` | 批量里程 |
+| `GET /statistics/mileageRankingList?rankingType=1` | 总里程/今日里程排行 |
+| `GET /server/list` | 服务器与近 24 小时人数历史 |
+| `GET /server/info?serverId=` | 单个服务器 |
+| `GET /vtc/info?vtcId=` | VTC 信息 |
+| `GET /vtc/memberAll?vtcId=` | VTC 成员 |
+| `GET /map/playerList` | 在线地图玩家，支持名称、ID、服务器和坐标过滤 |
+| `GET /map/marker?mapType=1` | 地图标点 |
+| `GET /map/playerHistory` | 玩家历史轨迹 |
+| `GET /dlc/list` | Steam DLC |
+| `GET /other/tmpVersion` | TruckersMP 版本 |
+| `GET /other/translation?text=` | AI 优先、百度降级的翻译 |
+| `GET /health` | 进程存活 |
+| `GET /ready` | PostgreSQL 与 Redis 就绪检查 |
+
+完整参数和模型见 OpenAPI 文档。
+
+## 同步与可靠性
+
+- 外部请求按目标主机限流，并有总超时、指数退避重试及 429/5xx 处理。
+- 玩家与 VTC 仅在数据过期时更新；上游故障时可返回数据库中的旧数据。
+- 服务器、地图和 DLC 使用 `UPSERT` 增量更新；地图快照同步会计算增量里程并保存轨迹。
+- DLC 每小时检查一次，但仅重新拉取超过 24 小时未更新的条目。
+- 每日重置今日里程，并清理 30 天前的地图与服务器历史。
+- `officialGameVersion` 保留数据库已有值；Go 版不依赖 DepotDownloader 和本机游戏可执行文件。
+
+迁移仅在 PostgreSQL 数据卷首次初始化时自动执行。已有 Java 版数据库可手动执行 `001_schema.sql` 补齐自增默认值；不要重复执行 `002_data.sql`，以免地图主键冲突。

@@ -1,0 +1,178 @@
+package config
+
+import (
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"strconv"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Duration struct{ time.Duration }
+
+func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
+	parsed, err := time.ParseDuration(value.Value)
+	if err != nil {
+		return err
+	}
+	d.Duration = parsed
+	return nil
+}
+
+type Config struct {
+	Server struct {
+		Host            string   `yaml:"host"`
+		Port            int      `yaml:"port"`
+		Mode            string   `yaml:"mode"`
+		ShutdownTimeout Duration `yaml:"shutdown_timeout"`
+	} `yaml:"server"`
+	Log struct {
+		Level string `yaml:"level"`
+	} `yaml:"log"`
+	Database struct {
+		Host     string `yaml:"host"`
+		Port     int    `yaml:"port"`
+		User     string `yaml:"user"`
+		Password string `yaml:"password"`
+		Name     string `yaml:"name"`
+		SSLMode  string `yaml:"sslmode"`
+		MaxConns int32  `yaml:"max_conns"`
+	} `yaml:"database"`
+	Redis struct {
+		Addr     string `yaml:"addr"`
+		Password string `yaml:"password"`
+		DB       int    `yaml:"db"`
+	} `yaml:"redis"`
+	HTTP struct {
+		Timeout           Duration `yaml:"timeout"`
+		Retries           int      `yaml:"retries"`
+		RetryBackoff      Duration `yaml:"retry_backoff"`
+		RequestsPerMinute int      `yaml:"requests_per_minute"`
+	} `yaml:"http"`
+	Cache struct {
+		PlayerTTL      Duration `yaml:"player_ttl"`
+		VTCTTL         Duration `yaml:"vtc_ttl"`
+		MemberTTL      Duration `yaml:"member_ttl"`
+		TranslationTTL Duration `yaml:"translation_ttl"`
+	} `yaml:"cache"`
+	RateLimit struct {
+		Enabled           bool `yaml:"enabled"`
+		RequestsPerMinute int  `yaml:"requests_per_minute"`
+		Burst             int  `yaml:"burst"`
+	} `yaml:"rate_limit"`
+	Security struct {
+		APIKey string `yaml:"api_key"`
+	} `yaml:"security"`
+	Sync struct {
+		Enabled         bool     `yaml:"enabled"`
+		ServerInterval  Duration `yaml:"server_interval"`
+		MapInterval     Duration `yaml:"map_interval"`
+		VersionInterval Duration `yaml:"version_interval"`
+		DLCInterval     Duration `yaml:"dlc_interval"`
+	} `yaml:"sync"`
+	TruckersMP struct {
+		BaseURL string `yaml:"base_url"`
+		MapURL  string `yaml:"map_url"`
+	} `yaml:"truckersmp"`
+	Steam struct {
+		BaseURL string `yaml:"base_url"`
+	} `yaml:"steam"`
+	AI struct {
+		BaseURL string `yaml:"base_url"`
+		APIKey  string `yaml:"api_key"`
+		Model   string `yaml:"model"`
+		Prompt  string `yaml:"prompt"`
+	} `yaml:"ai"`
+	Baidu struct {
+		AppID string `yaml:"app_id"`
+		Key   string `yaml:"key"`
+	} `yaml:"baidu"`
+}
+
+func Load(path string) (*Config, error) {
+	cfg := &Config{}
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	if len(data) > 0 {
+		if err := yaml.Unmarshal(data, cfg); err != nil {
+			return nil, fmt.Errorf("parse config: %w", err)
+		}
+	}
+
+	overrides := []struct {
+		key   string
+		apply func(string) error
+	}{
+		{"PORT", func(v string) error { return setInt(v, &cfg.Server.Port) }},
+		{"SERVER_HOST", func(v string) error { cfg.Server.Host = v; return nil }},
+		{"GIN_MODE", func(v string) error { cfg.Server.Mode = v; return nil }},
+		{"LOG_LEVEL", func(v string) error { cfg.Log.Level = v; return nil }},
+		{"DB_HOST", func(v string) error { cfg.Database.Host = v; return nil }},
+		{"DB_PORT", func(v string) error { return setInt(v, &cfg.Database.Port) }},
+		{"DB_USER", func(v string) error { cfg.Database.User = v; return nil }},
+		{"DB_PASSWORD", func(v string) error { cfg.Database.Password = v; return nil }},
+		{"DB_NAME", func(v string) error { cfg.Database.Name = v; return nil }},
+		{"DB_SSLMODE", func(v string) error { cfg.Database.SSLMode = v; return nil }},
+		{"REDIS_ADDR", func(v string) error { cfg.Redis.Addr = v; return nil }},
+		{"REDIS_PASSWORD", func(v string) error { cfg.Redis.Password = v; return nil }},
+		{"REDIS_DB", func(v string) error { return setInt(v, &cfg.Redis.DB) }},
+		{"API_KEY", func(v string) error { cfg.Security.APIKey = v; return nil }},
+		{"AI_BASE_URL", func(v string) error { cfg.AI.BaseURL = v; return nil }},
+		{"AI_API_KEY", func(v string) error { cfg.AI.APIKey = v; return nil }},
+		{"AI_MODEL", func(v string) error { cfg.AI.Model = v; return nil }},
+		{"BAIDU_TRANSLATE_APP_ID", func(v string) error { cfg.Baidu.AppID = v; return nil }},
+		{"BAIDU_TRANSLATE_KEY", func(v string) error { cfg.Baidu.Key = v; return nil }},
+		{"SYNC_ENABLED", func(v string) error { return setBool(v, &cfg.Sync.Enabled) }},
+		{"RATE_LIMIT_ENABLED", func(v string) error { return setBool(v, &cfg.RateLimit.Enabled) }},
+		{"RATE_LIMIT_RPM", func(v string) error { return setInt(v, &cfg.RateLimit.RequestsPerMinute) }},
+		{"HTTP_RPM", func(v string) error { return setInt(v, &cfg.HTTP.RequestsPerMinute) }},
+	}
+	for _, override := range overrides {
+		if value, ok := os.LookupEnv(override.key); ok {
+			if err := override.apply(value); err != nil {
+				return nil, fmt.Errorf("invalid %s: %w", override.key, err)
+			}
+		}
+	}
+
+	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 || cfg.Database.Host == "" || cfg.Database.Name == "" || cfg.Redis.Addr == "" {
+		return nil, fmt.Errorf("invalid server, database, or redis configuration")
+	}
+	if cfg.HTTP.RequestsPerMinute < 1 || cfg.HTTP.Timeout.Duration <= 0 || cfg.Server.ShutdownTimeout.Duration <= 0 {
+		return nil, fmt.Errorf("invalid HTTP or timeout configuration")
+	}
+	return cfg, nil
+}
+
+func (c *Config) DatabaseURL() string {
+	u := &url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(c.Database.User, c.Database.Password),
+		Host:   net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port)),
+		Path:   c.Database.Name,
+	}
+	query := url.Values{"sslmode": {c.Database.SSLMode}}
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
+func setInt(value string, target *int) error {
+	parsed, err := strconv.Atoi(value)
+	if err == nil {
+		*target = parsed
+	}
+	return err
+}
+
+func setBool(value string, target *bool) error {
+	parsed, err := strconv.ParseBool(value)
+	if err == nil {
+		*target = parsed
+	}
+	return err
+}
