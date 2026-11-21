@@ -70,8 +70,21 @@ go run ./cmd/server
 - 外部请求按目标主机限流，并有总超时、指数退避重试及 429/5xx 处理。
 - 玩家与 VTC 仅在数据过期时更新；上游故障时可返回数据库中的旧数据。
 - 服务器、地图和 DLC 使用 `UPSERT` 增量更新；地图快照同步会计算增量里程并保存轨迹。
-- DLC 每小时检查一次，但仅重新拉取超过 24 小时未更新的条目。
+- DLC 每小时检查一次，但仅重新拉取超过 24 小时未更新的条目；价格继续使用 Steam `appdetails.price_overview`。
+- DLC 分类优先使用 `dlc_categories.yaml`，未配置的条目保留数据库分类；修改 YAML 后需重新构建并启动容器。
 - 每日重置今日里程，并清理 30 天前的地图与服务器历史。
 - `officialGameVersion` 保留数据库已有值；Go 版不依赖 DepotDownloader 和本机游戏可执行文件。
+
+## DLC 人工分类
+
+`dlc_categories.yaml` 维护接口使用的 DLC 分类。`appId` 不可重复，`type` 取值为：0 玩法、1 地图、2 货物、3 挂车、4 改装/内饰、5 涂装、6 免费。`name` 仅用于开发者识别，不覆盖 Steam 同步名称。
+
+修改后重新构建并启动 API 容器：
+
+```bash
+docker compose up -d --build api
+```
+
+YAML 未配置的新 DLC 保留数据库分类；新同步的免费 DLC 默认归入 6。价格、名称、描述和图片仍从 Steam 获取。
 
 迁移仅在 PostgreSQL 数据卷首次初始化时自动执行。已有 Java 版数据库可手动执行 `001_schema.sql` 补齐自增默认值；不要重复执行 `002_data.sql`，以免地图主键冲突。

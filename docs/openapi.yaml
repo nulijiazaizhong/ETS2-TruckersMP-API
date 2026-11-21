@@ -2,191 +2,554 @@ openapi: 3.1.0
 info:
   title: TMP API
   version: 2.0.0
-  description: TruckersMP 玩家、服务器、VTC、地图与 DLC 数据服务。
+  description: |
+    TruckersMP 玩家、服务器、VTC、地图与 DLC 数据服务。
+    业务接口使用 /api/v1 前缀和统一 Response 包装。时间使用 RFC3339。
+    API_KEY 可选；配置后业务接口支持 X-API-Key 或 Bearer 鉴权，健康和文档接口公开。
+  contact:
+    name: TMP API
+    url: https://github.com/Srlily/TMP-API
+  license:
+    name: AGPL-3.0
+    identifier: AGPL-3.0
 servers:
-  - url: /
+  - url: http://127.0.0.1:9100
+    description: 本地开发
+tags:
+  - {name: Health, description: 存活和依赖就绪检查}
+  - {name: Player, description: 玩家资料、里程与排行榜}
+  - {name: Server, description: TruckersMP 服务器}
+  - {name: VTC, description: 车队与成员}
+  - {name: Map, description: 在线玩家、标点和历史轨迹}
+  - {name: DLC, description: Steam DLC}
+  - {name: Other, description: 版本与翻译}
 paths:
   /health:
     get:
       tags: [Health]
       summary: 进程存活检查
+      description: 不访问 PostgreSQL 或 Redis，适用于 liveness 探针。
+      operationId: getHealth
       responses:
-        "200": {description: 存活}
+        "200":
+          description: 进程存活
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
   /ready:
     get:
       tags: [Health]
-      summary: 数据库和 Redis 就绪检查
+      summary: 依赖就绪检查
+      description: 分别 Ping PostgreSQL 和 Redis，任一失败返回 503。
+      operationId: getReady
       responses:
-        "200": {description: 就绪}
-        "503": {description: 未就绪}
+        "200":
+          description: 所有依赖就绪
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Ready"}
+        "503":
+          description: 至少一个依赖未就绪
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Ready"}
   /api/v1/player/info:
     get:
       tags: [Player]
-      summary: 玩家详情
+      summary: 查询玩家详情
+      description: 优先读取缓存和数据库，数据超过 30 分钟时重新同步；上游失败时允许返回已有旧数据。
+      operationId: getPlayerInfo
       parameters: [{$ref: "#/components/parameters/TmpID"}]
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/PlayerSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
-        "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/PlayerNotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/player/mileage:
     get:
       tags: [Player]
-      summary: 批量玩家里程
+      summary: 批量查询玩家里程
+      operationId: getPlayerMileage
       parameters:
         - name: tmpIdList
           in: query
           required: true
+          description: 逗号分隔的正整数玩家 ID，去重后最多 1000 项；空字符串返回空数组。
           schema: {type: string, example: "1,2,3"}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/MileageSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/statistics/mileageRankingList:
     get:
       tags: [Player]
-      summary: 玩家里程排行
+      summary: 玩家里程排行榜
+      description: 仅统计对应里程大于 0 的玩家。指定 tmpId 时仅返回该玩家，rankingCount 不生效。
+      operationId: getMileageRanking
       parameters:
-        - {name: rankingType, in: query, required: true, schema: {type: integer, enum: [1, 2]}}
-        - {name: tmpId, in: query, schema: {type: integer, minimum: 1}}
-        - {name: rankingCount, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 10}}
+        - name: rankingType
+          in: query
+          required: true
+          description: 1 为总里程，2 为今日里程。
+          schema: {type: integer, enum: [1, 2], example: 1}
+        - name: tmpId
+          in: query
+          description: 可选的指定玩家 ID。
+          schema: {type: integer, minimum: 1}
+        - name: rankingCount
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/RankingSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/server/list:
     get:
       tags: [Server]
       summary: 服务器列表
+      description: 返回服务器及近 24 小时玩家数历史，按 serverId 升序。
+      operationId: listServers
       parameters:
-        - {name: isOnline, in: query, schema: {type: boolean}}
+        - name: isOnline
+          in: query
+          description: true 仅在线，false 仅离线，缺省为全部。
+          schema: {type: boolean}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/ServerListSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/server/info:
     get:
       tags: [Server]
-      summary: 服务器详情
+      summary: 单个服务器
+      description: 不查询人数历史，playerHistory 为 null。
+      operationId: getServerInfo
       parameters: [{$ref: "#/components/parameters/ServerID"}]
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/ServerSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/vtc/info:
     get:
       tags: [VTC]
       summary: VTC 详情
+      description: 数据超过 24 小时时重新同步，上游失败时允许返回已有旧数据。
+      operationId: getVTCInfo
       parameters: [{$ref: "#/components/parameters/VtcID"}]
       responses:
-        "200": {$ref: "#/components/responses/Success"}
-        "404": {$ref: "#/components/responses/NotFound"}
+        "200": {$ref: "#/components/responses/VtcSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/VtcNotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/vtc/memberAll:
     get:
       tags: [VTC]
       summary: VTC 全部成员
+      description: 成员结果使用 Redis 缓存 10 分钟。
+      operationId: listVTCMembers
       parameters: [{$ref: "#/components/parameters/VtcID"}]
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/VtcMembersSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/VtcNotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/map/playerList:
     get:
       tags: [Map]
       summary: 在线地图玩家
+      description: 所有过滤条件按 AND 组合；名称模糊匹配不区分大小写。
+      operationId: listOnlinePlayers
       parameters:
-        - {name: serverId, in: query, schema: {type: integer}}
-        - {name: tmpName, in: query, schema: {type: string}}
-        - {name: tmpId, in: query, schema: {type: integer}}
-        - {name: tmpIdList, in: query, schema: {type: string}}
-        - {name: aAxisX, in: query, schema: {type: integer}}
-        - {name: aAxisY, in: query, schema: {type: integer}}
-        - {name: bAxisX, in: query, schema: {type: integer}}
-        - {name: bAxisY, in: query, schema: {type: integer}}
+        - {name: serverId, in: query, schema: {type: integer}, description: 服务器 ID}
+        - {name: tmpName, in: query, schema: {type: string}, description: 玩家名模糊匹配}
+        - {name: tmpId, in: query, schema: {type: integer}, description: 单个玩家 ID}
+        - {name: tmpIdList, in: query, schema: {type: string, example: "1,2,3"}, description: 逗号分隔的玩家 ID，最多 1000 项}
+        - {name: aAxisX, in: query, schema: {type: integer}, description: axisX 下限}
+        - {name: aAxisY, in: query, schema: {type: integer}, description: axisY 上限}
+        - {name: bAxisX, in: query, schema: {type: integer}, description: axisX 上限}
+        - {name: bAxisY, in: query, schema: {type: integer}, description: axisY 下限}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/OnlinePlayersSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/map/marker:
     get:
       tags: [Map]
       summary: 地图标点
+      description: 标点类型为 1～15 或 99。ID 字段以字符串返回以避免 JavaScript int64 精度丢失。
+      operationId: listMapMarkers
       parameters:
-        - {name: mapType, in: query, required: true, schema: {type: integer, enum: [1, 2]}}
-        - {name: type, in: query, schema: {type: integer}}
-        - {name: parentId, in: query, schema: {type: integer, format: int64}}
-        - {name: name, in: query, schema: {type: string}}
-        - {name: aAxisX, in: query, schema: {type: number}}
-        - {name: aAxisY, in: query, schema: {type: number}}
-        - {name: bAxisX, in: query, schema: {type: number}}
-        - {name: bAxisY, in: query, schema: {type: number}}
+        - name: mapType
+          in: query
+          required: true
+          description: 1 为 ETS，2 为 ProMods。
+          schema: {type: integer, enum: [1, 2]}
+        - name: type
+          in: query
+          schema: {type: integer, enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 99]}
+        - {name: parentId, in: query, schema: {type: integer, format: int64}, description: 父级标点 ID}
+        - {name: name, in: query, schema: {type: string}, description: 名称模糊匹配}
+        - {name: aAxisX, in: query, schema: {type: number}, description: axisX 下限}
+        - {name: aAxisY, in: query, schema: {type: number}, description: axisY 下限}
+        - {name: bAxisX, in: query, schema: {type: number}, description: axisX 上限}
+        - {name: bAxisY, in: query, schema: {type: number}, description: axisY 上限}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/MapMarkersSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/map/playerHistory:
     get:
       tags: [Map]
       summary: 玩家历史轨迹
+      description: 时间范围为闭区间，按 updateTime 升序，最多返回 100000 个点。
+      operationId: getPlayerHistory
       parameters:
         - {$ref: "#/components/parameters/TmpID"}
         - {$ref: "#/components/parameters/ServerID"}
-        - {name: startTime, in: query, required: true, schema: {type: string, example: "2026-01-01 00:00:00"}}
-        - {name: endTime, in: query, required: true, schema: {type: string, example: "2026-01-02 00:00:00"}}
+        - name: startTime
+          in: query
+          required: true
+          description: 支持 yyyy-MM-dd HH:mm:ss 或 RFC3339。
+          schema: {type: string, examples: ["2026-01-01 00:00:00", "2026-01-01T00:00:00+08:00"]}
+        - name: endTime
+          in: query
+          required: true
+          description: 不得早于 startTime，格式同 startTime。
+          schema: {type: string, examples: ["2026-01-02 00:00:00", "2026-01-02T00:00:00+08:00"]}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/HistorySuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/dlc/list:
     get:
       tags: [DLC]
       summary: Steam DLC 列表
+      description: 按 appId 升序。分类优先使用 dlc_categories.yaml，未配置时使用 game_steam_dlc.type。
+      operationId: listDLC
       parameters:
-        - {name: type, in: query, schema: {type: integer, minimum: 1, maximum: 6}}
+        - name: type
+          in: query
+          description: 0 玩法、1 地图、2 货物、3 挂车、4 改装/内饰、5 涂装、6 免费。
+          schema: {type: integer, minimum: 0, maximum: 6}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/DLCListSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/other/tmpVersion:
     get:
       tags: [Other]
       summary: TruckersMP 版本
+      operationId: getTMPVersion
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/VersionSuccess"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/other/translation:
     get:
       tags: [Other]
       summary: 翻译文本
+      description: AI 翻译优先，失败时降级到百度翻译，成功结果写入 Redis。
+      operationId: translateText
       parameters:
-        - {name: text, in: query, required: true, schema: {type: string, maxLength: 5000}}
+        - name: text
+          in: query
+          required: true
+          description: 去除首尾空白后不能为空，最大 5000 字节。
+          schema: {type: string, minLength: 1, example: Dangerous driving}
       responses:
-        "200": {$ref: "#/components/responses/Success"}
+        "200": {$ref: "#/components/responses/TranslationSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/TranslationError"}
 components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    BearerAuth:
+      type: http
+      scheme: bearer
   parameters:
     TmpID:
       name: tmpId
       in: query
       required: true
-      schema: {type: integer, minimum: 1}
+      description: TruckersMP 玩家 ID。
+      schema: {type: integer, minimum: 1, example: 1}
     VtcID:
       name: vtcId
       in: query
       required: true
-      schema: {type: integer, minimum: 1}
+      description: TruckersMP VTC ID。
+      schema: {type: integer, minimum: 1, example: 1}
     ServerID:
       name: serverId
       in: query
       required: true
-      schema: {type: integer, minimum: 1}
+      description: TruckersMP 服务器 ID。
+      schema: {type: integer, minimum: 1, example: 2}
   responses:
-    Success:
-      description: 成功，data 类型随接口变化
-      content:
-        application/json:
-          schema: {$ref: "#/components/schemas/Response"}
+    PlayerSuccess:
+      description: 玩家详情
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/Player"}}}]}}}
+    MileageSuccess:
+      description: 玩家里程数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/PlayerMileage"}}}}]}}}
+    RankingSuccess:
+      description: 里程排行榜
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/MileageRanking"}}}}]}}}
+    ServerListSuccess:
+      description: 服务器数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/Server"}}}}]}}}
+    ServerSuccess:
+      description: 服务器详情
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/Server"}}}]}}}
+    VtcSuccess:
+      description: VTC 详情
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/VTC"}}}]}}}
+    VtcMembersSuccess:
+      description: VTC 成员数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/VTCMember"}}}}]}}}
+    OnlinePlayersSuccess:
+      description: 在线玩家数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/OnlinePlayer"}}}}]}}}
+    MapMarkersSuccess:
+      description: 地标数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/MapMarker"}}}}]}}}
+    HistorySuccess:
+      description: 历史轨迹数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/PlayerHistoryPoint"}}}}]}}}
+    DLCListSuccess:
+      description: DLC 数组
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/DLC"}}}}]}}}
+    VersionSuccess:
+      description: 版本信息
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/TMPVersion"}}}]}}}
+    TranslationSuccess:
+      description: 翻译结果字符串
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: string}}}]}}}
     BadRequest:
-      description: 参数错误
-      content:
-        application/json:
-          schema: {$ref: "#/components/schemas/Response"}
+      description: 请求参数错误，业务 code 为 400。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}, example: {code: 400, msg: tmpId 必须是大于 0 的整数, data: null}}}
+    Unauthorized:
+      description: 未授权，业务 code 为 401。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}}}
     NotFound:
-      description: 数据不存在
-      content:
-        application/json:
-          schema: {$ref: "#/components/schemas/Response"}
+      description: 数据不存在。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}}}
+    PlayerNotFound:
+      description: 玩家不存在，业务 code 为 10001。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}, example: {code: 10001, msg: 玩家不存在, data: null}}}
+    VtcNotFound:
+      description: VTC 不存在，业务 code 为 10002。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}, example: {code: 10002, msg: VTC 不存在, data: null}}}
+    TooManyRequests:
+      description: 客户端 IP 触发限流，业务 code 为 429。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}}}
+    UpstreamError:
+      description: 上游服务异常且没有可用旧数据，HTTP 502。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}}}
+    TranslationError:
+      description: 翻译服务不可用，业务 code 为 10003。
+      content: {application/json: {schema: {$ref: "#/components/schemas/Response"}}}
   schemas:
     Response:
       type: object
       required: [code, msg, data]
       properties:
-        code: {type: integer, examples: [200, 400, 500, 10001, 10002, 10003]}
-        msg: {type: string}
-        data: {}
+        code: {type: integer, description: 业务状态码, examples: [200, 400, 401, 404, 429, 500, 10001, 10002, 10003]}
+        msg: {type: string, description: 提示信息}
+        data: {description: 业务数据；失败时通常为 null}
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [UP]}
+    Ready:
+      type: object
+      required: [status, checks]
+      properties:
+        status: {type: string, enum: [UP, DOWN]}
+        checks:
+          type: object
+          required: [database, redis]
+          properties:
+            database: {type: string, enum: [UP, DOWN]}
+            redis: {type: string, enum: [UP, DOWN]}
+    Player:
+      type: object
+      properties:
+        tmpId: {type: integer}
+        name: {type: string}
+        avatarUrl: {type: string, format: uri}
+        smallAvatarUrl: {type: string, format: uri}
+        registerTime: {$ref: "#/components/schemas/NullableDateTime"}
+        steamId: {type: string, description: Steam 64 位 ID}
+        groupName: {type: string}
+        groupColor: {type: string, description: "不带 # 的十六进制颜色"}
+        mileage: {type: integer, format: int64, description: 累计里程（米）}
+        todayMileage: {type: integer, format: int64, description: 今日里程（米）}
+        lastOnlineTime: {$ref: "#/components/schemas/NullableDateTime"}
+        isJoinVtc: {type: boolean}
+        vtcMemberId: {type: integer, description: 未加入 VTC 时为 0}
+        vtcId: {type: integer, description: 未加入 VTC 时为 0}
+        vtcName: {type: string}
+        vtcRole: {type: string}
+        vtcJoinTime: {$ref: "#/components/schemas/NullableDateTime"}
+        isBan: {type: boolean}
+        banUntil: {$ref: "#/components/schemas/NullableDateTime"}
+        banCount: {type: integer}
+        banReason: {type: string}
+        banReasonZh: {type: string, description: 翻译不可用时可为空}
+        banHide: {type: boolean}
+        isSponsor: {type: boolean}
+        sponsorAmount: {type: integer, description: 当前赞助金额（美分）}
+        sponsorCumulativeAmount: {type: integer, description: 累计赞助金额（美分）}
+        sponsorLevelColor: {type: string}
+        sponsorHide: {type: boolean}
+        vtcHistory: {type: array, items: {$ref: "#/components/schemas/VTCHistory"}}
+    VTCHistory:
+      type: object
+      properties:
+        vtcId: {type: integer}
+        vtcName: {type: string}
+        joinDate: {$ref: "#/components/schemas/NullableDateTime"}
+        quitDate: {$ref: "#/components/schemas/NullableDateTime"}
+    PlayerMileage:
+      type: object
+      properties:
+        tmpId: {type: integer}
+        tmpName: {type: string}
+        serverId: {type: integer}
+        axisX: {type: integer}
+        axisY: {type: integer}
+        heading: {type: number}
+        distance: {type: integer, format: int64, description: 累计里程（米）}
+        todayDistance: {type: integer, format: int64, description: 今日里程（米）}
+        lastOnlineTime: {$ref: "#/components/schemas/DateTime"}
+    MileageRanking:
+      type: object
+      properties:
+        tmpId: {type: integer}
+        tmpName: {type: string}
+        distance: {type: integer, format: int64, description: 排行使用的里程（米）}
+        ranking: {type: integer, minimum: 1}
+    Server:
+      type: object
+      properties:
+        serverId: {type: integer}
+        serverIp: {type: string}
+        serverPort: {type: integer}
+        serverName: {type: string}
+        shortName: {type: string}
+        isOnline: {type: boolean}
+        playerCount: {type: integer}
+        queueCount: {type: integer}
+        maxPlayer: {type: integer}
+        speedLimiterEnable: {type: boolean}
+        collisionsEnable: {type: boolean}
+        policeCarEnable: {type: boolean}
+        afkEnable: {type: boolean}
+        updateTime: {$ref: "#/components/schemas/DateTime"}
+        playerHistory: {type: [array, "null"], items: {$ref: "#/components/schemas/PlayerCountHistory"}}
+    PlayerCountHistory:
+      type: object
+      properties:
+        playerCount: {type: integer}
+        updateTime: {$ref: "#/components/schemas/DateTime"}
+    VTC:
+      type: object
+      properties:
+        vtcId: {type: integer}
+        name: {type: string}
+        level: {type: integer, enum: [1, 2, 3], description: 1 普通、2 橙名、3 红名}
+        ownerTmpId: {type: integer}
+        logoUrl: {type: string}
+        coverUrl: {type: string}
+        memberCount: {type: integer}
+        createTime: {$ref: "#/components/schemas/DateTime"}
+    VTCMember:
+      type: object
+      properties:
+        tmpId: {type: integer}
+        memberId: {type: integer}
+        name: {type: string}
+        role: {type: string}
+        isOwner: {type: boolean}
+        joinDate: {$ref: "#/components/schemas/NullableDateTime"}
+    OnlinePlayer:
+      type: object
+      properties:
+        tmpId: {type: integer}
+        tmpName: {type: string}
+        serverPlayerId: {type: integer}
+        serverId: {type: integer}
+        axisX: {type: integer}
+        axisY: {type: integer}
+        heading: {type: number}
+        updateTime: {$ref: "#/components/schemas/DateTime"}
+    PlayerHistoryPoint:
+      type: object
+      properties:
+        tmpId: {type: integer}
+        serverId: {type: integer}
+        axisX: {type: integer}
+        axisY: {type: integer}
+        heading: {type: number}
+        distance: {type: integer, description: 本次移动距离（米）}
+        updateTime: {$ref: "#/components/schemas/DateTime"}
+    MapMarker:
+      type: object
+      properties:
+        id: {type: string, description: int64 的十进制字符串}
+        parentId: {type: string, description: int64 的十进制字符串}
+        name: {type: string}
+        mapType: {type: integer, enum: [1, 2]}
+        type: {type: integer}
+        axisX: {type: number}
+        axisY: {type: number}
+        iconUrl: {type: string}
+    DLC:
+      type: object
+      properties:
+        appId: {type: integer}
+        name: {type: string}
+        type: {type: integer, minimum: 0, maximum: 6}
+        description: {type: string}
+        headerImageUrl: {type: string}
+        backgroundImageUrl: {type: string}
+        originalPrice: {type: integer, description: 原价（分）}
+        finalPrice: {type: integer, description: 现价（分）}
+        discount: {type: integer, description: 折扣百分比}
+    TMPVersion:
+      type: object
+      required: [tmpVersion, supportGameVersion, officialGameVersion]
+      properties:
+        tmpVersion: {type: string}
+        supportGameVersion: {type: string}
+        officialGameVersion: {type: string, description: 未配置外部版本来源时为空字符串}
+    DateTime:
+      type: string
+      format: date-time
+    NullableDateTime:
+      type: [string, "null"]
+      format: date-time

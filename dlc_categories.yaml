@@ -1,0 +1,461 @@
+version: 1
+
+# DLC 接口分类编号：
+# 0 = 玩法
+# 1 = 地图
+# 2 = 货物
+# 3 = 挂车
+# 4 = 改装 / 内饰
+# 5 = 涂装
+# 6 = 免费
+#
+# 数据来源与自动分类规则：
+# 全部 ID：https://store.steampowered.com/api/appdetails?appids=227300&cc=cn&l=schinese
+# 货物：https://store.steampowered.com/dlc/227300/Euro_Truck_Simulator_2/list/43331
+# 挂车：https://store.steampowered.com/dlc/227300/Euro_Truck_Simulator_2/list/43341
+# 价格 0 → 免费；名称包含 Paint Jobs → 涂装。
+categories:
+  - type: 0
+    name: 玩法
+  - type: 1
+    name: 地图
+  - type: 2
+    name: 货物
+  - type: 3
+    name: 挂车
+  - type: 4
+    name: 改装 / 内饰
+  - type: 5
+    name: 涂装
+  - type: 6
+    name: 免费
+  - type: 0
+    name: 玩法
+
+# appId 不可重复；name 仅用于开发者识别，不覆盖 Steam 同步名称。
+dlc:
+  # 玩法
+  - appId: 3809270
+    type: 0
+    name: Coaches
+
+  # 地图
+  - appId: 925580
+    type: 1
+    name: Euro Truck Simulator 2 - Beyond the Baltic Sea
+    note: 波罗的海地图扩展
+  - appId: 227310
+    type: 1
+    name: Euro Truck Simulator 2 - Going East!
+    note: 东欧地图扩展
+  - appId: 2604420
+    type: 1
+    name: Euro Truck Simulator 2 - Greece
+    note: 希腊地图扩展
+  - appId: 1209460
+    type: 1
+    name: Euro Truck Simulator 2 - Iberia
+    note: 伊比利亚地图扩展
+  - appId: 3796990
+    type: 1
+    name: Euro Truck Simulator 2 - Iceland
+    note: 冰岛地图扩展
+  - appId: 558244
+    type: 1
+    name: Euro Truck Simulator 2 - Italia
+    note: 意大利地图扩展
+  - appId: 2780810
+    type: 1
+    name: Euro Truck Simulator 2 - Nordic Horizons
+    note: 北欧地平线地图扩展
+  - appId: 1056760
+    type: 1
+    name: Euro Truck Simulator 2 - Road to the Black Sea
+    note: 黑海地图扩展
+  - appId: 304212
+    type: 1
+    name: Euro Truck Simulator 2 - Scandinavia
+    note: 北欧地图扩展
+  - appId: 531130
+    type: 1
+    name: Euro Truck Simulator 2 - Vive la France!
+    note: 法国地图扩展
+  - appId: 2004210
+    type: 1
+    name: Euro Truck Simulator 2 - West Balkans
+    note: 西巴尔干地图扩展
+
+  # 货物：Steam 列表 43331
+  - appId: 4348650
+    type: 2
+    name: Bobcat Cargo Pack
+    note: Steam 货物列表 43331
+  - appId: 1456860
+    type: 2
+    name: Farm Machinery
+    note: Steam 货物列表 43331
+  - appId: 4159240
+    type: 2
+    name: Forest Machinery
+    note: Steam 货物列表 43331
+  - appId: 531131
+    type: 2
+    name: Heavy Cargo Pack
+    note: Steam 货物列表 43331
+  - appId: 304214
+    type: 2
+    name: Euro Truck Simulator 2 - High Power Cargo Pack
+    note: 高价值货物包
+  - appId: 2780800
+    type: 2
+    name: JCB Equipment Pack
+    note: Steam 货物列表 43331
+  - appId: 3872920
+    type: 2
+    name: KRONE Agriculture Equipment
+    note: Steam 货物列表 43331
+  - appId: 558245
+    type: 2
+    name: Special Transport
+    note: Steam 货物列表 43331
+  - appId: 1704460
+    type: 2
+    name: Volvo Construction Equipment
+    note: Steam 货物列表 43331
+
+  # 挂车：Steam 列表 43341
+  - appId: 2193220
+    type: 3
+    name: Feldbinder Trailer Pack
+    note: Steam 挂车列表 43341
+  - appId: 933610
+    type: 3
+    name: Krone Trailer Pack
+    note: Steam 挂车列表 43341
+  - appId: 3034940
+    type: 3
+    name: Kögel Trailer Pack
+    note: Steam 挂车列表 43341
+  - appId: 3034950
+    type: 3
+    name: Kässbohrer Trailer Pack
+    note: Steam 挂车列表 43341
+  - appId: 2833100
+    type: 3
+    name: Schmitz Cargobull Trailer Pack
+    note: Steam 挂车列表 43341
+  - appId: 388477
+    type: 3
+    name: Schwarzmüller Trailer Pack
+    note: Schwarzmüller 挂车包
+  - appId: 2569750
+    type: 3
+    name: TIRSAN Trailer Pack
+    note: Steam 挂车列表 43341
+  - appId: 2455690
+    type: 3
+    name: Wielton Trailer Pack
+    note: Steam 挂车列表 43341
+
+  # 改装 / 内饰：人工分类
+  - appId: 388470
+    type: 4
+    name: Cabin Accessories
+  - appId: 1299530
+    type: 4
+    name: FH Tuning Pack
+  - appId: 1117140
+    type: 4
+    name: Goodyear Tyres Pack
+  - appId: 4400940
+    type: 4
+    name: Holland Style Tuning Pack
+  - appId: 1209461
+    type: 4
+    name: HS-Schoch Tuning Pack
+  - appId: 388471
+    type: 4
+    name: Michelin Fan Pack
+  - appId: 461244
+    type: 4
+    name: Mighty Griffin Tuning Pack
+  - appId: 1967640
+    type: 4
+    name: Renault Trucks T Tuning Pack
+  - appId: 388475
+    type: 4
+    name: Wheel Tuning Pack
+  - appId: 461242
+    type: 4
+    name: Window Flags
+  - appId: 461249
+    type: 4
+    name: XF Tuning Pack
+
+  # 涂装：名称包含 Paint Jobs 或人工分类
+  - appId: 1056761
+    type: 5
+    name: Actros Tuning Pack
+  - appId: 558240
+    type: 5
+    name: Dragon Truck Design Pack
+  - appId: 301180
+    type: 5
+    name: Flip Paint Designs
+  - appId: 3335300
+    type: 5
+    name: Greek Mythology Pack
+  - appId: 526950
+    type: 5
+    name: Lunar New Year Pack
+  - appId: 1068290
+    type: 5
+    name: Pink Ribbon Charity Pack
+  - appId: 318521
+    type: 5
+    name: Raven Truck Design Pack
+  - appId: 347212
+    type: 5
+    name: Viking Legends
+  - appId: 558242
+    type: 5
+    name: Australian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461243
+    type: 5
+    name: Austrian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 540721
+    type: 5
+    name: Belgian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 304140
+    type: 5
+    name: Brazilian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 1159030
+    type: 5
+    name: Bulgarian Paint Jobs  Pack
+    note: 名称包含 Paint Jobs；Steam 名称中 Paint Jobs 后有两个空格
+  - appId: 304213
+    type: 5
+    name: Canadian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461247
+    type: 5
+    name: Chinese Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 318520
+    type: 5
+    name: Christmas Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 318511
+    type: 5
+    name: Czech Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 347210
+    type: 5
+    name: Danish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 909640
+    type: 5
+    name: Dutch Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 980590
+    type: 5
+    name: Estonian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 304210
+    type: 5
+    name: Fantasy Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 540720
+    type: 5
+    name: Finnish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 292320
+    type: 5
+    name: Force of Nature Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 318510
+    type: 5
+    name: French Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 318500
+    type: 5
+    name: German Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 258460
+    type: 5
+    name: Halloween Paint Jobs Pack
+    note: 万圣节涂装包
+  - appId: 388479
+    type: 5
+    name: Hungarian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 266930
+    type: 5
+    name: Ice Cold Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 297792
+    type: 5
+    name: Irish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 388476
+    type: 5
+    name: Italian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 388472
+    type: 5
+    name: Japanese Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 980591
+    type: 5
+    name: Latvian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 980592
+    type: 5
+    name: Lithuanian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 297790
+    type: 5
+    name: Metallic Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 2579670
+    type: 5
+    name: Modern Lines Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 347190
+    type: 5
+    name: Norwegian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461248
+    type: 5
+    name: Pirate Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 304020
+    type: 5
+    name: Polish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 876980
+    type: 5
+    name: Portuguese Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 266931
+    type: 5
+    name: Prehistoric Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 558241
+    type: 5
+    name: Romanian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 347213
+    type: 5
+    name: Russian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 297793
+    type: 5
+    name: Scottish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461240
+    type: 5
+    name: Slovak Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461245
+    type: 5
+    name: South Korean Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 925650
+    type: 5
+    name: Space Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461241
+    type: 5
+    name: Spanish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 1967650
+    type: 5
+    name: Street Art Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 1415700
+    type: 5
+    name: Super Stripes Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 347211
+    type: 5
+    name: Swedish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 461246
+    type: 5
+    name: Swiss Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 388474
+    type: 5
+    name: Turkish Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 297791
+    type: 5
+    name: UK Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 1918370
+    type: 5
+    name: Ukrainian Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 304211
+    type: 5
+    name: USA Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+  - appId: 558243
+    type: 5
+    name: Valentine's Paint Jobs Pack
+    note: 名称包含 Paint Jobs
+
+  # 免费：Steam 价格为 0
+  - appId: 2611740
+    type: 6
+    name: DAF XD
+    note: Steam 价格为 0
+  - appId: 3977520
+    type: 6
+    name: DAF XF Electric
+    note: Steam 价格为 0
+  - appId: 1650650
+    type: 6
+    name: DAF XG/XG+
+    note: Steam 价格为 0
+  - appId: 1536500
+    type: 6
+    name: Heart of Russia
+    note: Steam 价格为 0
+  - appId: 3851260
+    type: 6
+    name: Isle of Ireland
+    note: Steam 价格为 0
+  - appId: 3354860
+    type: 6
+    name: Iveco S-Way
+    note: Steam 价格为 0
+  - appId: 2371170
+    type: 6
+    name: MAN TGX
+    note: Steam 价格为 0
+  - appId: 2932420
+    type: 6
+    name: Renault Trucks E-Tech T
+    note: Steam 价格为 0
+  - appId: 3035040
+    type: 6
+    name: Scania S BEV
+    note: Steam 价格为 0
+  - appId: 4400930
+    type: 6
+    name: Soul of Anatolia
+    note: Steam 价格为 0
+  - appId: 3323350
+    type: 6
+    name: Volvo FH Series 5
+    note: Steam 价格为 0
+  - appId: 3323360
+    type: 6
+    name: Volvo FH Series 6
+    note: Steam 价格为 0

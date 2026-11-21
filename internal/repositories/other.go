@@ -9,16 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (r *Repository) DLCList(ctx context.Context, dlcType *int) ([]models.DLC, error) {
-	query := `SELECT app_id,name,COALESCE(type,0),COALESCE(description,''),COALESCE(header_image_url,''),
-		COALESCE(background_image_url,''),original_price,final_price,discount,update_time FROM game_steam_dlc`
-	args := []any{}
-	if dlcType != nil {
-		query += " WHERE type=$1"
-		args = append(args, *dlcType)
-	}
-	query += " ORDER BY app_id"
-	rows, err := r.Pool.Query(ctx, query, args...)
+func (r *Repository) DLCList(ctx context.Context) ([]models.DLC, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT app_id,name,COALESCE(type,0),COALESCE(description,''),COALESCE(header_image_url,''),
+		COALESCE(background_image_url,''),original_price,final_price,discount,update_time FROM game_steam_dlc ORDER BY app_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +47,9 @@ func (r *Repository) DLCUpdatedAt(ctx context.Context) (map[int]time.Time, error
 
 func (r *Repository) SaveDLC(ctx context.Context, item *models.DLC) error {
 	_, err := r.Pool.Exec(ctx, `INSERT INTO game_steam_dlc (app_id,name,type,description,header_image_url,background_image_url,
-		original_price,final_price,discount,update_time) VALUES ($1,$2,NULLIF($3,0),$4,$5,$6,$7,$8,$9,$10)
+		original_price,final_price,discount,update_time) VALUES ($1,$2,COALESCE((SELECT type FROM game_dlc_category WHERE app_id=$1),NULLIF($3,0)),$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (app_id) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,
+		type=COALESCE((SELECT type FROM game_dlc_category WHERE app_id=EXCLUDED.app_id),game_steam_dlc.type,EXCLUDED.type),
 		header_image_url=EXCLUDED.header_image_url,background_image_url=EXCLUDED.background_image_url,
 		original_price=EXCLUDED.original_price,final_price=EXCLUDED.final_price,discount=EXCLUDED.discount,update_time=EXCLUDED.update_time`,
 		item.AppID, item.Name, item.Type, item.Description, item.HeaderImageURL, item.BackgroundImageURL, item.OriginalPrice, item.FinalPrice, item.Discount, item.UpdateTime)

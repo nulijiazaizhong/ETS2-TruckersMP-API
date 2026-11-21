@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TMP API 文档</title>
+  <style>
+    :root{font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;color:#18212f;background:#f6f8fb;line-height:1.65;scroll-behavior:smooth}
+    *{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:40px 24px 64px}
+    header{padding:34px;border-radius:16px;background:#14213d;color:#fff;margin-bottom:22px}h1{margin:0 0 8px;font-size:34px}header p{margin:0;color:#d7e3f4}
+    a{color:#1769d2;text-decoration:none}header a{display:inline-block;margin-top:16px;color:#fff;font-weight:600}
+    nav{position:sticky;top:0;z-index:2;background:#f6f8fbf2;padding:12px 0;border-bottom:1px solid #e2e8f0;margin-bottom:22px}nav a{display:inline-block;margin:4px 16px 4px 0;font-size:14px;font-weight:600}
+    section{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:26px;margin:20px 0;scroll-margin-top:70px}h2{font-size:23px;margin:0 0 12px}h3{font-size:17px;margin:24px 0 10px}p{margin:8px 0}
+    table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #edf1f5;vertical-align:top}th{color:#526077;font-size:13px;white-space:nowrap}
+    code{background:#eef2f7;border-radius:4px;padding:2px 6px;word-break:break-all}.endpoint{font-size:17px;font-weight:600}.get{display:inline-block;background:#e7f6ec;color:#18794e;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:700;margin-right:8px}
+    .required{color:#b42318;font-weight:600}.optional{color:#526077}.note{color:#526077;font-size:14px}pre{white-space:pre-wrap;word-break:break-all;background:#111827;color:#e5edf8;padding:16px;border-radius:8px;overflow:auto;font:13px/1.6 Consolas,monospace}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tag{font-size:12px;background:#eef2ff;color:#3730a3;padding:2px 7px;border-radius:4px}
+    @media(max-width:760px){main{padding:18px 10px 40px}header{padding:24px}section{padding:16px;overflow:auto}table{min-width:680px}.grid{grid-template-columns:1fr}nav{position:static}}
+  </style>
+</head>
+<body><main>
+  <header>
+    <h1>TMP API</h1>
+    <p>TruckersMP 玩家、服务器、VTC、地图与 DLC 数据服务 · 文档版本 2.0 · OpenAPI 3.1</p>
+    <a href="/docs/openapi.yaml">下载 / 查看 OpenAPI 3.1 规范</a>
+  </header>
+  <nav>
+    <a href="#general">通用约定</a><a href="#health">健康检查</a><a href="#player-info">玩家</a><a href="#ranking">排行榜</a><a href="#servers">服务器</a><a href="#vtc-info">VTC</a><a href="#map-players">地图</a><a href="#dlc">DLC</a><a href="#version">其他</a><a href="#models">数据模型</a>
+  </nav>
+
+  <section id="general">
+    <h2>通用约定</h2>
+    <div class="grid"><div><h3>基础地址与格式</h3><p>本地地址：<code>http://127.0.0.1:9100</code></p><p>业务接口前缀：<code>/api/v1</code></p><p>请求与响应均使用 JSON；所有业务接口仅支持 <code>GET</code>。</p><p>响应时间统一使用 RFC3339，例如 <code>2026-11-21T09:24:02+08:00</code>。</p></div><div><h3>鉴权（可选）</h3><p>未配置 <code>API_KEY</code> 时无需鉴权。配置后，业务接口支持以下任一请求头：</p><pre>X-API-Key: your-key</pre><pre>Authorization: Bearer your-key</pre><p class="note">健康检查和文档始终公开。</p></div></div>
+    <h3>统一业务响应</h3><pre>{
+  "code": 200,
+  "msg": "操作成功",
+  "data": {}
+}</pre>
+    <table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>code</code></td><td>integer</td><td>业务状态码</td></tr><tr><td><code>msg</code></td><td>string</td><td>提示信息</td></tr><tr><td><code>data</code></td><td>object / array / string / null</td><td>业务数据，具体结构见各接口</td></tr></tbody></table>
+    <h3>HTTP 与业务状态码</h3>
+    <table><thead><tr><th>HTTP</th><th>业务 code</th><th>含义</th></tr></thead><tbody>
+      <tr><td>200</td><td>200</td><td>成功</td></tr><tr><td>400</td><td>400</td><td>缺少参数、格式错误或参数超出范围</td></tr><tr><td>401</td><td>401</td><td>未提供有效 API Key</td></tr><tr><td>404</td><td>404 / 10001 / 10002</td><td>通用数据、玩家或 VTC 不存在</td></tr><tr><td>429</td><td>429</td><td>触发当前客户端 IP 的请求限流</td></tr><tr><td>500</td><td>500</td><td>服务内部或数据库错误</td></tr><tr><td>502</td><td>500 / 10003</td><td>上游数据接口或翻译服务异常</td></tr><tr><td>503</td><td>无包装</td><td><code>/ready</code> 检查到 PostgreSQL 或 Redis 未就绪</td></tr>
+    </tbody></table>
+    <p class="note">空列表返回 <code>[]</code>；可空时间返回 <code>null</code>。地图标点的 <code>id</code> 与 <code>parentId</code> 为避免 JavaScript 整数精度丢失而使用字符串。</p>
+  </section>
+
+  <section id="health">
+    <h2>健康检查</h2>
+    <p><span class="get">GET</span><code class="endpoint">/health</code></p><p>仅检查进程存活，不访问数据库或 Redis，适合 Docker liveness 探针。</p><pre>curl http://127.0.0.1:9100/health
+
+{"status":"UP"}</pre>
+    <p><span class="get">GET</span><code class="endpoint">/ready</code></p><p>分别检查 PostgreSQL 和 Redis；任一失败返回 HTTP 503。</p><pre>curl http://127.0.0.1:9100/ready
+
+{
+  "status": "UP",
+  "checks": {"database":"UP","redis":"UP"}
+}</pre>
+  </section>
+
+  <section id="player-info">
+    <h2>查询玩家详情</h2>
+    <p><span class="get">GET</span><code class="endpoint">/api/v1/player/info</code></p>
+    <p>优先读取 Redis 和 PostgreSQL；数据超过 30 分钟时调用 TruckersMP 更新。上游失败但存在旧数据时返回旧数据。</p>
+    <h3>Query 参数</h3><table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>tmpId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>TruckersMP 玩家 ID</td></tr></tbody></table>
+    <h3>响应 data 字段</h3><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>
+      <tr><td><code>tmpId</code></td><td>integer</td><td>玩家 ID</td></tr><tr><td><code>name</code></td><td>string</td><td>玩家名称</td></tr><tr><td><code>avatarUrl</code> / <code>smallAvatarUrl</code></td><td>string</td><td>普通 / 小尺寸头像 URL</td></tr><tr><td><code>registerTime</code></td><td>string | null</td><td>注册时间</td></tr><tr><td><code>steamId</code></td><td>string</td><td>Steam 64 位 ID</td></tr><tr><td><code>groupName</code> / <code>groupColor</code></td><td>string</td><td>用户组名称 / 不带 # 的颜色</td></tr><tr><td><code>mileage</code> / <code>todayMileage</code></td><td>integer int64</td><td>累计 / 今日里程，单位米</td></tr><tr><td><code>lastOnlineTime</code></td><td>string | null</td><td>最后在线时间</td></tr><tr><td><code>isJoinVtc</code></td><td>boolean</td><td>是否加入 VTC</td></tr><tr><td><code>vtcMemberId</code> / <code>vtcId</code></td><td>integer</td><td>VTC 成员 ID / VTC ID；未加入时为 0</td></tr><tr><td><code>vtcName</code> / <code>vtcRole</code></td><td>string</td><td>VTC 名称 / 角色</td></tr><tr><td><code>vtcJoinTime</code></td><td>string | null</td><td>加入当前 VTC 时间</td></tr><tr><td><code>isBan</code> / <code>banHide</code></td><td>boolean</td><td>是否封禁 / 是否隐藏封禁</td></tr><tr><td><code>banUntil</code></td><td>string | null</td><td>封禁截止时间；永久封禁或未知时可能为 null</td></tr><tr><td><code>banCount</code></td><td>integer</td><td>封禁次数</td></tr><tr><td><code>banReason</code> / <code>banReasonZh</code></td><td>string</td><td>封禁原因原文 / 中文；翻译不可用时中文可为空</td></tr><tr><td><code>isSponsor</code> / <code>sponsorHide</code></td><td>boolean</td><td>是否有效赞助 / 是否隐藏赞助</td></tr><tr><td><code>sponsorAmount</code> / <code>sponsorCumulativeAmount</code></td><td>integer</td><td>当前 / 累计赞助金额（美分）</td></tr><tr><td><code>sponsorLevelColor</code></td><td>string</td><td>赞助等级颜色</td></tr><tr><td><code>vtcHistory</code></td><td>VTCHistory[]</td><td>VTC 加入历史，按加入时间倒序</td></tr>
+    </tbody></table>
+    <h3>示例</h3><pre>curl "http://127.0.0.1:9100/api/v1/player/info?tmpId=1"</pre><p class="note">玩家不存在：HTTP 404、业务 code 10001。</p>
+  </section>
+
+  <section id="mileage">
+    <h2>批量查询玩家里程</h2>
+    <p><span class="get">GET</span><code class="endpoint">/api/v1/player/mileage</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>tmpIdList</code></td><td class="required">是</td><td>string</td><td>逗号分隔的正整数 ID，去重后最多 1000 项</td></tr></tbody></table>
+    <p>响应 <code>data</code> 为 <a href="#model-mileage">PlayerMileage</a> 数组；不存在的玩家不会出现在结果中。</p><pre>curl "http://127.0.0.1:9100/api/v1/player/mileage?tmpIdList=1,2,3"</pre>
+  </section>
+
+  <section id="ranking">
+    <h2>玩家里程排行榜</h2>
+    <p><span class="get">GET</span><code class="endpoint">/api/v1/statistics/mileageRankingList</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型 / 默认值</th><th>说明</th></tr></thead><tbody>
+      <tr><td><code>rankingType</code></td><td class="required">是</td><td>integer</td><td>1：总里程；2：今日里程</td></tr><tr><td><code>rankingCount</code></td><td class="optional">否</td><td>integer，默认 10</td><td>返回数量，1～100；指定 tmpId 时忽略</td></tr><tr><td><code>tmpId</code></td><td class="optional">否</td><td>integer ≥ 1</td><td>传入后仅返回该玩家排名</td></tr>
+    </tbody></table>
+    <p>响应为 <a href="#model-ranking">MileageRanking</a> 数组，仅包含对应里程大于 0 的玩家；排名按里程降序、玩家 ID 升序。</p><pre>curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=1&amp;rankingCount=20"
+curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&amp;tmpId=1"</pre><p class="note">指定玩家里程不存在或为 0 时返回 HTTP 404。</p>
+  </section>
+
+  <section id="servers">
+    <h2>服务器列表</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/server/list</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>isOnline</code></td><td class="optional">否</td><td>boolean</td><td>true 仅在线，false 仅离线；缺省返回全部</td></tr></tbody></table>
+    <p>响应为 <a href="#model-server">Server</a> 数组，按 serverId 升序，每项附带近 24 小时人数历史。</p><pre>curl "http://127.0.0.1:9100/api/v1/server/list?isOnline=true"</pre>
+    <h2>单个服务器</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/server/info</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>serverId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>服务器 ID</td></tr></tbody></table><p>响应为 <a href="#model-server">Server</a>；该接口不查询历史，<code>playerHistory</code> 为 null。不存在时返回 HTTP 404。</p><pre>curl "http://127.0.0.1:9100/api/v1/server/info?serverId=2"</pre>
+  </section>
+
+  <section id="vtc-info">
+    <h2>VTC 详情</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/info</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>vtcId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>VTC ID</td></tr></tbody></table>
+    <p>响应为 <a href="#model-vtc">VTC</a>。数据超过 24 小时时重新同步；不存在时返回 HTTP 404、业务 code 10002。</p><pre>curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=1"</pre>
+    <h2>VTC 全部成员</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/memberAll</code></p><p>参数同 VTC 详情。响应为 <a href="#model-vtc-member">VTCMember</a> 数组，Redis 缓存 10 分钟。</p><pre>curl "http://127.0.0.1:9100/api/v1/vtc/memberAll?vtcId=1"</pre>
+  </section>
+
+  <section id="map-players">
+    <h2>在线地图玩家</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/map/playerList</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody>
+      <tr><td><code>serverId</code></td><td class="optional">否</td><td>integer</td><td>服务器 ID</td></tr><tr><td><code>tmpName</code></td><td class="optional">否</td><td>string</td><td>玩家名模糊匹配，不区分大小写</td></tr><tr><td><code>tmpId</code></td><td class="optional">否</td><td>integer</td><td>单个玩家 ID</td></tr><tr><td><code>tmpIdList</code></td><td class="optional">否</td><td>string</td><td>逗号分隔的多个玩家 ID，最多 1000 项</td></tr><tr><td><code>aAxisX</code> / <code>aAxisY</code></td><td class="optional">否</td><td>integer</td><td>矩形 A 点；过滤条件分别为 axisX ≥ A、axisY ≤ A</td></tr><tr><td><code>bAxisX</code> / <code>bAxisY</code></td><td class="optional">否</td><td>integer</td><td>矩形 B 点；过滤条件分别为 axisX ≤ B、axisY ≥ B</td></tr>
+    </tbody></table><p>所有条件按 AND 组合。响应为 <a href="#model-online-player">OnlinePlayer</a> 数组。</p><pre>curl "http://127.0.0.1:9100/api/v1/map/playerList?serverId=2&amp;tmpName=test"</pre>
+  </section>
+
+  <section id="map-markers">
+    <h2>地图标点</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/map/marker</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody>
+      <tr><td><code>mapType</code></td><td class="required">是</td><td>integer</td><td>1：ETS；2：ProMods</td></tr><tr><td><code>type</code></td><td class="optional">否</td><td>integer</td><td>1～15 或 99，缺省查询全部类型</td></tr><tr><td><code>parentId</code></td><td class="optional">否</td><td>integer int64</td><td>父级标点 ID，例如按国家筛城市</td></tr><tr><td><code>name</code></td><td class="optional">否</td><td>string</td><td>名称模糊匹配，不区分大小写</td></tr><tr><td><code>aAxisX/Y</code>、<code>bAxisX/Y</code></td><td class="optional">否</td><td>number</td><td>坐标下限与上限，四个条件分别为 ≥、≥、≤、≤</td></tr>
+    </tbody></table>
+    <p><strong>标点类型：</strong>1 国家、2 城市、3 货场、4 卡车销售商、5 停车场、6 修理厂、7 司机介绍所、8 渡轮、9 车库、10 加油站、11 火车站、12 观景点、13 称重站、14 巴士站、15 收费站、99 其他。</p><p>响应为 <a href="#model-marker">MapMarker</a> 数组，按 ID 升序。</p><pre>curl "http://127.0.0.1:9100/api/v1/map/marker?mapType=1&amp;type=10"</pre>
+  </section>
+
+  <section id="map-history">
+    <h2>玩家历史轨迹</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/map/playerHistory</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody>
+      <tr><td><code>tmpId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>玩家 ID</td></tr><tr><td><code>serverId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>服务器 ID</td></tr><tr><td><code>startTime</code> / <code>endTime</code></td><td class="required">是</td><td>string</td><td>支持 <code>yyyy-MM-dd HH:mm:ss</code> 或 RFC3339；endTime 不得早于 startTime</td></tr>
+    </tbody></table><p>时间范围为闭区间，最多返回 100000 个点，按采集时间升序。响应为 <a href="#model-history-point">PlayerHistoryPoint</a> 数组。</p><pre>curl "http://127.0.0.1:9100/api/v1/map/playerHistory?tmpId=1&amp;serverId=2&amp;startTime=2026-01-01%2000:00:00&amp;endTime=2026-01-02%2000:00:00"</pre>
+  </section>
+
+  <section id="dlc">
+    <h2>Steam DLC 列表</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/dlc/list</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>type</code></td><td class="optional">否</td><td>integer 0～6</td><td>0 玩法、1 地图、2 货物、3 挂车、4 改装/内饰、5 涂装、6 免费</td></tr></tbody></table><p>响应为 <a href="#model-dlc">DLC</a> 数组，按 appId 升序。分类优先使用 <code>dlc_categories.yaml</code>，修改后需重新构建并启动容器。</p><pre>curl "http://127.0.0.1:9100/api/v1/dlc/list?type=1"</pre>
+  </section>
+
+  <section id="version">
+    <h2>TruckersMP 版本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/tmpVersion</code></p><p>无参数。响应包含 <code>tmpVersion</code>、<code>supportGameVersion</code> 和 <code>officialGameVersion</code>；未同步时返回 HTTP 404。官方游戏版本可能为空字符串。</p><pre>curl "http://127.0.0.1:9100/api/v1/other/tmpVersion"
+
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": {"tmpVersion":"0.7.13.1","supportGameVersion":"1.62.3.3s","officialGameVersion":""}
+}</pre>
+    <h2>翻译文本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/translation</code></p>
+    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>text</code></td><td class="required">是</td><td>string</td><td>去除首尾空白后不能为空，最大 5000 字节</td></tr></tbody></table><p>AI 翻译优先，失败时降级到百度翻译，成功结果写入 Redis。响应 <code>data</code> 为字符串。所有翻译服务不可用或未配置时返回 HTTP 502、业务 code 10003。</p><pre>curl --get --data-urlencode "text=Dangerous driving" "http://127.0.0.1:9100/api/v1/other/translation"</pre>
+  </section>
+
+  <section id="models">
+    <h2>数据模型字段</h2>
+    <div id="model-mileage"><h3>PlayerMileage</h3><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>tmpId</code> / <code>tmpName</code></td><td>integer / string</td><td>玩家 ID / 名称</td></tr><tr><td><code>serverId</code></td><td>integer</td><td>最后所在服务器</td></tr><tr><td><code>axisX</code> / <code>axisY</code></td><td>integer</td><td>最后坐标</td></tr><tr><td><code>heading</code></td><td>number</td><td>航向</td></tr><tr><td><code>distance</code> / <code>todayDistance</code></td><td>integer int64</td><td>累计 / 今日里程（米）</td></tr><tr><td><code>lastOnlineTime</code></td><td>string</td><td>最后在线时间</td></tr></tbody></table></div>
+    <div id="model-ranking"><h3>MileageRanking</h3><p><code>tmpId: integer</code>、<code>tmpName: string</code>、<code>distance: integer(int64，米)</code>、<code>ranking: integer</code>。</p></div>
+    <div id="model-server"><h3>Server 与 PlayerHistory</h3><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>serverId</code></td><td>integer</td><td>服务器 ID</td></tr><tr><td><code>serverIp</code> / <code>serverPort</code></td><td>string / integer</td><td>连接地址 / 端口</td></tr><tr><td><code>serverName</code> / <code>shortName</code></td><td>string</td><td>名称 / 短名称</td></tr><tr><td><code>isOnline</code></td><td>boolean</td><td>是否在线</td></tr><tr><td><code>playerCount</code> / <code>queueCount</code> / <code>maxPlayer</code></td><td>integer</td><td>当前玩家 / 排队 / 最大玩家数</td></tr><tr><td><code>speedLimiterEnable</code> / <code>collisionsEnable</code></td><td>boolean</td><td>限速 / 碰撞是否启用</td></tr><tr><td><code>policeCarEnable</code> / <code>afkEnable</code></td><td>boolean</td><td>警车 / AFK 检测是否启用</td></tr><tr><td><code>updateTime</code></td><td>string</td><td>数据更新时间</td></tr><tr><td><code>playerHistory</code></td><td>PlayerHistory[]</td><td>人数历史；每项含 <code>playerCount</code> 和 <code>updateTime</code></td></tr></tbody></table></div>
+    <div id="model-vtc"><h3>VTC</h3><p><code>vtcId: integer</code>、<code>name: string</code>、<code>level: integer</code>（1 普通 / 2 橙名 / 3 红名）、<code>ownerTmpId: integer</code>、<code>logoUrl: string</code>、<code>coverUrl: string</code>、<code>memberCount: integer</code>、<code>createTime: string</code>。</p></div>
+    <div id="model-vtc-member"><h3>VTCMember 与 VTCHistory</h3><p><strong>VTCMember：</strong><code>tmpId</code>、<code>memberId</code>、<code>name</code>、<code>role</code>、<code>isOwner</code>、<code>joinDate(string|null)</code>。</p><p><strong>VTCHistory：</strong><code>vtcId</code>、<code>vtcName</code>、<code>joinDate(string|null)</code>、<code>quitDate(string|null)</code>。</p></div>
+    <div id="model-online-player"><h3>OnlinePlayer</h3><p><code>tmpId</code>、<code>tmpName</code>、<code>serverPlayerId</code>、<code>serverId</code>、<code>axisX</code>、<code>axisY</code>、<code>heading(number)</code>、<code>updateTime(string)</code>。</p></div>
+    <div id="model-history-point"><h3>PlayerHistoryPoint</h3><p><code>tmpId</code>、<code>serverId</code>、<code>axisX</code>、<code>axisY</code>、<code>heading(number)</code>、<code>distance(integer，本次移动米数)</code>、<code>updateTime(string)</code>。</p></div>
+    <div id="model-marker"><h3>MapMarker</h3><p><code>id(string)</code>、<code>parentId(string)</code>、<code>name</code>、<code>mapType</code>、<code>type</code>、<code>axisX(number)</code>、<code>axisY(number)</code>、<code>iconUrl(string)</code>。</p></div>
+    <div id="model-dlc"><h3>DLC</h3><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>appId</code> / <code>name</code> / <code>type</code></td><td>integer / string / integer</td><td>Steam AppID / 名称 / 分类</td></tr><tr><td><code>description</code></td><td>string</td><td>简介</td></tr><tr><td><code>headerImageUrl</code> / <code>backgroundImageUrl</code></td><td>string</td><td>标题图 / 背景图</td></tr><tr><td><code>originalPrice</code> / <code>finalPrice</code></td><td>integer</td><td>原价 / 现价，单位为分</td></tr><tr><td><code>discount</code></td><td>integer</td><td>折扣百分比</td></tr></tbody></table></div>
+  </section>
+</main></body></html>

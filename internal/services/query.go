@@ -2,16 +2,47 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Srlily/TMP-API/go/internal/models"
 	"github.com/Srlily/TMP-API/go/internal/repositories"
+	"gopkg.in/yaml.v3"
 )
 
-type QueryService struct{ repo *repositories.Repository }
+type QueryService struct {
+	repo          *repositories.Repository
+	dlcCategories map[int]int
+}
 
-func NewQueryService(repo *repositories.Repository) *QueryService { return &QueryService{repo: repo} }
+func NewQueryService(repo *repositories.Repository, dlcCategoriesPath string) (*QueryService, error) {
+	data, err := os.ReadFile(dlcCategoriesPath)
+	if err != nil {
+		return nil, fmt.Errorf("read DLC categories: %w", err)
+	}
+	var config struct {
+		DLC []struct {
+			AppID int `yaml:"appId"`
+			Type  int `yaml:"type"`
+		} `yaml:"dlc"`
+	}
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		return nil, fmt.Errorf("parse DLC categories: %w", err)
+	}
+	categories := make(map[int]int, len(config.DLC))
+	for _, item := range config.DLC {
+		if item.AppID <= 0 || item.Type < 0 || item.Type > 6 {
+			return nil, fmt.Errorf("invalid DLC category for app %d", item.AppID)
+		}
+		if _, exists := categories[item.AppID]; exists {
+			return nil, fmt.Errorf("duplicate DLC category for app %d", item.AppID)
+		}
+		categories[item.AppID] = item.Type
+	}
+	return &QueryService{repo: repo, dlcCategories: categories}, nil
+}
 
 func (s *QueryService) Servers(ctx context.Context, online *bool) ([]models.Server, error) {
 	return s.repo.Servers(ctx, online, true)
@@ -33,7 +64,20 @@ func (s *QueryService) PlayerHistory(ctx context.Context, tmpID, serverID int, s
 	return s.repo.PlayerHistory(ctx, tmpID, serverID, start, end)
 }
 func (s *QueryService) DLCList(ctx context.Context, dlcType *int) ([]models.DLC, error) {
-	return s.repo.DLCList(ctx, dlcType)
+	items, err := s.repo.DLCList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]models.DLC, 0, len(items))
+	for _, item := range items {
+		if category, ok := s.dlcCategories[item.AppID]; ok {
+			item.Type = category
+		}
+		if dlcType == nil || item.Type == *dlcType {
+			result = append(result, item)
+		}
+	}
+	return result, nil
 }
 func (s *QueryService) Version(ctx context.Context) (*models.TMPVersion, error) {
 	item, err := s.repo.Version(ctx)

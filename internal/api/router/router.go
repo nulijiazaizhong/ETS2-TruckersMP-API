@@ -1,8 +1,6 @@
 package router
 
 import (
-	"net/http"
-
 	"github.com/Srlily/TMP-API/go/internal/api/handlers"
 	"github.com/Srlily/TMP-API/go/internal/api/middleware"
 	"github.com/Srlily/TMP-API/go/internal/services"
@@ -26,10 +24,8 @@ func New(deps Dependencies) *gin.Engine {
 	router.Use(middleware.RequestID(), middleware.Logger(), middleware.Recovery(), middleware.CORS())
 	router.GET("/health", deps.Health.Health)
 	router.GET("/ready", deps.Health.Ready)
+	router.StaticFile("/docs", "docs/index.html")
 	router.StaticFile("/docs/openapi.yaml", "docs/openapi.yaml")
-	router.GET("/docs", func(c *gin.Context) {
-		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(`<!doctype html><html><head><title>TMP API Docs</title></head><body><redoc spec-url="/docs/openapi.yaml"></redoc><script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script></body></html>`))
-	})
 
 	player := handlers.NewPlayerHandler(deps.Player)
 	vtc := handlers.NewVTCHandler(deps.VTC)

@@ -50,8 +50,8 @@ func (h *QueryHandler) DLC(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if dlcType != nil && (*dlcType < 1 || *dlcType > 6) {
-		CreatedError(c, http.StatusBadRequest, 400, "type 必须在 1 到 6 之间")
+	if dlcType != nil && (*dlcType < 0 || *dlcType > 6) {
+		CreatedError(c, http.StatusBadRequest, 400, "type 必须在 0 到 6 之间")
 		return
 	}
 	items, err := h.service.DLCList(c.Request.Context(), dlcType)

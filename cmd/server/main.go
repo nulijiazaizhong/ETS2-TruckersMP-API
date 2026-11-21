@@ -72,7 +72,10 @@ func run() error {
 	translation := services.NewTranslationService(cacheStore, ai, baidu, cfg.Cache.TranslationTTL.Duration)
 	player := services.NewPlayerService(repo, cacheStore, tmp, translation, cfg.Cache.PlayerTTL.Duration)
 	vtc := services.NewVTCService(repo, cacheStore, tmp, cfg.Cache.VTCTTL.Duration, cfg.Cache.MemberTTL.Duration)
-	query := services.NewQueryService(repo)
+	query, err := services.NewQueryService(repo, "dlc_categories.yaml")
+	if err != nil {
+		return err
+	}
 	syncService := services.NewSyncService(repo, tmp, mapClient, steam)
 
 	handler := router.New(router.Dependencies{Player: player, VTC: vtc, Query: query, Translation: translation,
