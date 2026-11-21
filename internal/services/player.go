@@ -89,10 +89,10 @@ func (s *PlayerService) Info(ctx context.Context, tmpID int) (*models.Player, er
 func (s *PlayerService) sync(ctx context.Context, tmpID int) (*models.Player, error) {
 	source, err := s.tmp.Player(ctx, tmpID)
 	if errors.Is(err, truckersmp.ErrPlayerNotFound) {
-		return nil, NewError(http.StatusNotFound, 10001, "玩家不存在", err)
+		return nil, NewError(http.StatusOK, 10001, "玩家不存在", err)
 	}
 	if err != nil {
-		return nil, NewError(http.StatusBadGateway, 500, "查询玩家信息失败", err)
+		return nil, NewError(http.StatusOK, 500, "查询玩家信息失败", err)
 	}
 	player := &models.Player{
 		TmpID: tmpID, Name: source.Name, AvatarURL: source.Avatar, SmallAvatarURL: source.SmallAvatar,

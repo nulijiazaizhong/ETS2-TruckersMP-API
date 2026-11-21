@@ -12,6 +12,19 @@ type MapHandler struct{ service *services.QueryService }
 
 func NewMapHandler(service *services.QueryService) *MapHandler { return &MapHandler{service: service} }
 
+func (h *MapHandler) Online(c *gin.Context) {
+	playerID, ok := requiredInt(c, "playerID")
+	if !ok {
+		return
+	}
+	item, err := h.service.OnlinePlayerStatus(c.Request.Context(), playerID)
+	if err != nil {
+		Fail(c, err)
+		return
+	}
+	OK(c, item)
+}
+
 func (h *MapHandler) Players(c *gin.Context) {
 	var filter models.MapPlayerFilter
 	var ok bool

@@ -77,6 +77,9 @@ type Config struct {
 		BaseURL string `yaml:"base_url"`
 		MapURL  string `yaml:"map_url"`
 	} `yaml:"truckersmp"`
+	Trucky struct {
+		BaseURL string `yaml:"base_url"`
+	} `yaml:"trucky"`
 	Steam struct {
 		BaseURL string `yaml:"base_url"`
 	} `yaml:"steam"`

@@ -66,13 +66,14 @@ func run() error {
 	httpClient := external.New(cfg.HTTP.Timeout.Duration, cfg.HTTP.Retries, cfg.HTTP.RetryBackoff.Duration, cfg.HTTP.RequestsPerMinute)
 	tmp := truckersmp.New(cfg.TruckersMP.BaseURL, httpClient)
 	mapClient := external.NewMapClient(cfg.TruckersMP.MapURL, httpClient)
+	trucky := external.NewTruckyClient(cfg.Trucky.BaseURL, httpClient)
 	steam := external.NewSteamClient(cfg.Steam.BaseURL, httpClient)
 	ai := external.NewAIClient(httpClient, cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Model, cfg.AI.Prompt)
 	baidu := external.NewBaiduClient(httpClient, cfg.Baidu.AppID, cfg.Baidu.Key)
 	translation := services.NewTranslationService(cacheStore, ai, baidu, cfg.Cache.TranslationTTL.Duration)
 	player := services.NewPlayerService(repo, cacheStore, tmp, translation, cfg.Cache.PlayerTTL.Duration)
 	vtc := services.NewVTCService(repo, cacheStore, tmp, cfg.Cache.VTCTTL.Duration, cfg.Cache.MemberTTL.Duration)
-	query, err := services.NewQueryService(repo, "dlc_categories.yaml")
+	query, err := services.NewQueryService(repo, trucky, "dlc_categories.yaml")
 	if err != nil {
 		return err
 	}

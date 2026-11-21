@@ -42,6 +42,8 @@ sync:
 truckersmp:
   base_url: https://api.truckersmp.com
   map_url: https://tracker.ets2map.com/v3/fullmap
+trucky:
+  base_url: https://api.truckyapp.com
 steam:
   base_url: https://store.steampowered.com/api/appdetails
 ai:

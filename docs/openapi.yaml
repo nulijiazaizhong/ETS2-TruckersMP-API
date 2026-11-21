@@ -64,9 +64,7 @@ paths:
         "200": {$ref: "#/components/responses/PlayerSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "404": {$ref: "#/components/responses/PlayerNotFound"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/player/mileage:
     get:
       tags: [Player]
@@ -135,7 +133,6 @@ paths:
         "200": {$ref: "#/components/responses/ServerSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "404": {$ref: "#/components/responses/NotFound"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/vtc/info:
     get:
@@ -148,9 +145,7 @@ paths:
         "200": {$ref: "#/components/responses/VtcSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "404": {$ref: "#/components/responses/VtcNotFound"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/vtc/memberAll:
     get:
       tags: [VTC]
@@ -162,9 +157,7 @@ paths:
         "200": {$ref: "#/components/responses/VtcMembersSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "404": {$ref: "#/components/responses/VtcNotFound"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/map/playerList:
     get:
       tags: [Map]
@@ -185,6 +178,24 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
+  /api/v1/map/online:
+    get:
+      tags: [Map]
+      summary: Trucky 实时在线状态
+      description: 返回玩家实时位置、服务器详情与地点解析；响应字段由 Trucky 提供，离线时仅包含 error 和 online。
+      operationId: getTruckyOnlinePlayer
+      parameters:
+        - name: playerID
+          in: query
+          required: true
+          description: TruckersMP 玩家 ID。
+          schema: {type: integer, minimum: 1, example: 3302834}
+      responses:
+        "200": {$ref: "#/components/responses/TruckyOnlineSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/map/marker:
     get:
       tags: [Map]
@@ -278,7 +289,6 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/TranslationError"}
 components:
   securitySchemes:
     ApiKey:
@@ -309,7 +319,7 @@ components:
       schema: {type: integer, minimum: 1, example: 2}
   responses:
     PlayerSuccess:
-      description: 玩家详情
+      description: 玩家详情。玩家不存在时业务码为 10001，上游查询失败时业务码为 500，均返回 HTTP 200。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/Player"}}}]}}}
     MileageSuccess:
       description: 玩家里程数组
@@ -321,17 +331,20 @@ components:
       description: 服务器数组
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/Server"}}}}]}}}
     ServerSuccess:
-      description: 服务器详情
+      description: 服务器详情。服务器不存在时返回 HTTP 200、业务码 10005。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/Server"}}}]}}}
     VtcSuccess:
-      description: VTC 详情
+      description: VTC 详情。VTC 不存在时业务码为 10002，上游查询失败时业务码为 500，均返回 HTTP 200。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/VTC"}}}]}}}
     VtcMembersSuccess:
-      description: VTC 成员数组
+      description: VTC 成员数组。VTC 不存在时业务码为 10002，上游查询失败时业务码为 500，均返回 HTTP 200。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/VTCMember"}}}}]}}}
     OnlinePlayersSuccess:
       description: 在线玩家数组
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/OnlinePlayer"}}}}]}}}
+    TruckyOnlineSuccess:
+      description: Trucky 玩家在线状态与位置
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/TruckyOnlineStatus"}}}]}}}
     MapMarkersSuccess:
       description: 地标数组
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/MapMarker"}}}}]}}}
@@ -345,7 +358,7 @@ components:
       description: 版本信息
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/TMPVersion"}}}]}}}
     TranslationSuccess:
-      description: 翻译结果字符串
+      description: 翻译结果字符串。翻译服务失败时返回 HTTP 200、业务码 10003。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: string}}}]}}}
     BadRequest:
       description: 请求参数错误，业务 code 为 400。
@@ -376,7 +389,7 @@ components:
       type: object
       required: [code, msg, data]
       properties:
-        code: {type: integer, description: 业务状态码, examples: [200, 400, 401, 404, 429, 500, 10001, 10002, 10003]}
+        code: {type: integer, description: 业务状态码, examples: [200, 400, 401, 404, 429, 500, 10001, 10002, 10003, 10005]}
         msg: {type: string, description: 提示信息}
         data: {description: 业务数据；失败时通常为 null}
     Health:
@@ -496,6 +509,22 @@ components:
         role: {type: string}
         isOwner: {type: boolean}
         joinDate: {$ref: "#/components/schemas/NullableDateTime"}
+    TruckyOnlineStatus:
+      type: object
+      required: [online]
+      additionalProperties: true
+      properties:
+        error: {type: boolean, description: 离线或查询失败时为 true}
+        online: {type: boolean}
+        name: {type: string}
+        x: {type: number}
+        y: {type: number}
+        mp_id: {type: integer, description: TruckersMP 玩家 ID}
+        p_id: {type: integer, description: 游戏内玩家 ID}
+        time: {type: integer, format: int64, description: 最后位置时间戳}
+        server: {type: integer, description: 地图服务器 ID}
+        serverDetails: {type: object, additionalProperties: true, description: 服务器名称、游戏、API 服务器 ID 等}
+        location: {type: object, additionalProperties: true, description: 坐标解析结果及最近 POI}
     OnlinePlayer:
       type: object
       properties:

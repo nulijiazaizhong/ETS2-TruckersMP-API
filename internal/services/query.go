@@ -2,11 +2,13 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"time"
 
+	"github.com/Srlily/TMP-API/go/internal/clients/external"
 	"github.com/Srlily/TMP-API/go/internal/models"
 	"github.com/Srlily/TMP-API/go/internal/repositories"
 	"gopkg.in/yaml.v3"
@@ -14,10 +16,11 @@ import (
 
 type QueryService struct {
 	repo          *repositories.Repository
+	trucky        *external.TruckyClient
 	dlcCategories map[int]int
 }
 
-func NewQueryService(repo *repositories.Repository, dlcCategoriesPath string) (*QueryService, error) {
+func NewQueryService(repo *repositories.Repository, trucky *external.TruckyClient, dlcCategoriesPath string) (*QueryService, error) {
 	data, err := os.ReadFile(dlcCategoriesPath)
 	if err != nil {
 		return nil, fmt.Errorf("read DLC categories: %w", err)
@@ -41,7 +44,7 @@ func NewQueryService(repo *repositories.Repository, dlcCategoriesPath string) (*
 		}
 		categories[item.AppID] = item.Type
 	}
-	return &QueryService{repo: repo, dlcCategories: categories}, nil
+	return &QueryService{repo: repo, trucky: trucky, dlcCategories: categories}, nil
 }
 
 func (s *QueryService) Servers(ctx context.Context, online *bool) ([]models.Server, error) {
@@ -50,12 +53,19 @@ func (s *QueryService) Servers(ctx context.Context, online *bool) ([]models.Serv
 func (s *QueryService) Server(ctx context.Context, id int) (*models.Server, error) {
 	item, err := s.repo.Server(ctx, id)
 	if err == nil && item == nil {
-		return nil, NewError(http.StatusNotFound, 404, "服务器不存在", nil)
+		return nil, NewError(http.StatusOK, 10005, "服务器不存在", nil)
 	}
 	return item, err
 }
 func (s *QueryService) OnlinePlayers(ctx context.Context, filter models.MapPlayerFilter) ([]models.OnlinePlayer, error) {
 	return s.repo.OnlinePlayers(ctx, filter)
+}
+func (s *QueryService) OnlinePlayerStatus(ctx context.Context, playerID int) (json.RawMessage, error) {
+	item, err := s.trucky.Online(ctx, playerID)
+	if err != nil {
+		return nil, NewError(http.StatusBadGateway, 500, "查询玩家在线状态失败", err)
+	}
+	return item, nil
 }
 func (s *QueryService) MapMarkers(ctx context.Context, filter models.MapMarkerFilter) ([]models.MapMarker, error) {
 	return s.repo.MapMarkers(ctx, filter)

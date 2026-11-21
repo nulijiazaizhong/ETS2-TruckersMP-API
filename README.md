@@ -55,6 +55,7 @@ go run ./cmd/server
 | `GET /vtc/info?vtcId=` | VTC 信息 |
 | `GET /vtc/memberAll?vtcId=` | VTC 成员 |
 | `GET /map/playerList` | 在线地图玩家，支持名称、ID、服务器和坐标过滤 |
+| `GET /map/online?playerID=` | Trucky 实时在线状态、位置、服务器详情与地点解析 |
 | `GET /map/marker?mapType=1` | 地图标点 |
 | `GET /map/playerHistory` | 玩家历史轨迹 |
 | `GET /dlc/list` | Steam DLC |

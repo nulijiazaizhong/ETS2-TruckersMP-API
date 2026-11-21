@@ -54,7 +54,7 @@ func (s *TranslationService) Translate(ctx context.Context, text string) (string
 			}
 			errs = append(errs, err)
 		}
-		return "", NewError(http.StatusBadGateway, 10003, "翻译服务异常，请稍后重试", errors.Join(errs...))
+		return "", NewError(http.StatusOK, 10003, "翻译服务异常，请稍后重试", errors.Join(errs...))
 	})
 	if err != nil {
 		return "", err

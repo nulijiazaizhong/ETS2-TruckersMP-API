@@ -43,6 +43,7 @@ func New(deps Dependencies) *gin.Engine {
 		v1.GET("/vtc/info", vtc.Info)
 		v1.GET("/vtc/memberAll", vtc.Members)
 		v1.GET("/map/playerList", mapHandler.Players)
+		v1.GET("/map/online", mapHandler.Online)
 		v1.GET("/map/marker", mapHandler.Markers)
 		v1.GET("/map/playerHistory", mapHandler.History)
 		v1.GET("/dlc/list", query.DLC)

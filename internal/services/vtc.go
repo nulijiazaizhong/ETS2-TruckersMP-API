@@ -67,10 +67,10 @@ func (s *VTCService) Info(ctx context.Context, id int) (*models.VTC, error) {
 func (s *VTCService) sync(ctx context.Context, id int) (*models.VTC, error) {
 	source, err := s.tmp.VTC(ctx, id)
 	if errors.Is(err, truckersmp.ErrVTCNotFound) {
-		return nil, NewError(http.StatusNotFound, 10002, "VTC 不存在", err)
+		return nil, NewError(http.StatusOK, 10002, "VTC 不存在", err)
 	}
 	if err != nil {
-		return nil, NewError(http.StatusBadGateway, 500, "查询 VTC 信息失败", err)
+		return nil, NewError(http.StatusOK, 500, "查询 VTC 信息失败", err)
 	}
 	level := 1
 	if source.Verified {
@@ -105,7 +105,7 @@ func (s *VTCService) Members(ctx context.Context, id int) ([]models.VTCMember, e
 		}
 		source, err := s.tmp.VTCMembers(ctx, id)
 		if err != nil {
-			return nil, NewError(http.StatusBadGateway, 500, "查询 VTC 成员失败", err)
+			return nil, NewError(http.StatusOK, 500, "查询 VTC 成员失败", err)
 		}
 		result := make([]models.VTCMember, 0, len(source.Members))
 		for _, member := range source.Members {
