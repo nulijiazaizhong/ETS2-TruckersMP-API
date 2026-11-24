@@ -25,7 +25,7 @@
     <a href="/docs/openapi.yaml">下载 / 查看 OpenAPI 3.1 规范</a>
   </header>
   <nav>
-    <a href="#general">通用约定</a><a href="#health">健康检查</a><a href="#player-info">玩家</a><a href="#ranking">排行榜</a><a href="#servers">服务器</a><a href="#vtc-info">VTC</a><a href="#map-players">地图</a><a href="#dlc">DLC</a><a href="#version">其他</a><a href="#models">数据模型</a>
+    <a href="#general">通用约定</a><a href="#health">健康检查</a><a href="#player-info">玩家</a><a href="#ranking">排行榜</a><a href="#servers">服务器</a><a href="#vtc-info">VTC</a><a href="#events">活动</a><a href="#map-players">地图</a><a href="#dlc">DLC</a><a href="#version">其他</a><a href="#models">数据模型</a>
   </nav>
 
   <section id="general">
@@ -98,6 +98,16 @@ curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&a
     <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>vtcId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>VTC ID</td></tr></tbody></table>
     <p>响应为 <a href="#model-vtc">VTC</a>。数据超过 24 小时时重新同步；不存在时返回 HTTP 404、业务 code 10002。</p><pre>curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=1"</pre>
     <h2>VTC 全部成员</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/memberAll</code></p><p>参数同 VTC 详情。响应为 <a href="#model-vtc-member">VTCMember</a> 数组，Redis 缓存 10 分钟。</p><pre>curl "http://127.0.0.1:9100/api/v1/vtc/memberAll?vtcId=1"</pre>
+  </section>
+
+  <section id="events">
+    <h2>TruckersMP 活动</h2>
+    <p>数据来自 TruckersMP 官方 Events API，所有响应使用 Redis 缓存 1 分钟；时间统一转换为 RFC3339。</p>
+    <h3>活动汇总</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/events</code></p><p>无参数。响应 data 包含 <code>featured</code>（精选）、<code>today</code>（今日）、<code>now</code>（正在进行）和 <code>upcoming</code>（即将开始）四个 Event 数组。</p><pre>curl "http://127.0.0.1:9100/api/v1/events"</pre>
+    <h3>活动详情</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/events/{id}</code></p><p>路径参数 id 为正整数活动 ID。除基础资料外，attendances 还可能包含 confirmedUsers、confirmedVtcs 和 unsureUsers 报名名单。活动不存在时返回 HTTP 404。</p><pre>curl "http://127.0.0.1:9100/api/v1/events/38846"</pre>
+    <h3>活动车位</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/events/{id}/slots</code></p><p>返回 EventSlot 数组，包括车位编号、名称、图片、总空间、是否可预约、预约资格和申请车队。</p><pre>curl "http://127.0.0.1:9100/api/v1/events/38846/slots"</pre>
+    <h3>用户创建的活动</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/events/user/{id}</code></p><p>路径参数 id 为 TruckersMP 用户 ID，返回该用户创建的 Event 数组。</p><pre>curl "http://127.0.0.1:9100/api/v1/events/user/1759691"</pre>
+    <p class="note">Event 包含活动类型、名称、游戏、服务器、语言、出发/到达地点、集合/开始时间、横幅、地图、Markdown 描述与规则、语音/外部链接、精选状态、VTC、创建者、报名统计、DLC、URL 及创建/更新时间。完整字段见 OpenAPI 规范。</p>
   </section>
 
   <section id="map-players">

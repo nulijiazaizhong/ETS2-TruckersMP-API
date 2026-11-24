@@ -56,6 +56,7 @@ type Config struct {
 		PlayerTTL      Duration `yaml:"player_ttl"`
 		VTCTTL         Duration `yaml:"vtc_ttl"`
 		MemberTTL      Duration `yaml:"member_ttl"`
+		EventTTL       Duration `yaml:"event_ttl"`
 		TranslationTTL Duration `yaml:"translation_ttl"`
 	} `yaml:"cache"`
 	RateLimit struct {

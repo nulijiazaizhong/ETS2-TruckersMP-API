@@ -20,6 +20,7 @@ tags:
   - {name: Player, description: 玩家资料、里程与排行榜}
   - {name: Server, description: TruckersMP 服务器}
   - {name: VTC, description: 车队与成员}
+  - {name: Events, description: TruckersMP 官方活动、车位和用户活动}
   - {name: Map, description: 在线玩家、标点和历史轨迹}
   - {name: DLC, description: Steam DLC}
   - {name: Other, description: 版本与翻译}
@@ -158,6 +159,69 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
+  /api/v1/events:
+    get:
+      tags: [Events]
+      summary: 活动汇总
+      description: 获取精选、今日、正在进行和即将开始的 TruckersMP 官方活动，结果缓存 1 分钟。
+      operationId: listEvents
+      responses:
+        "200":
+          description: 活动分组
+          content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/EventCollection"}}}]}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
+  /api/v1/events/{id}:
+    get:
+      tags: [Events]
+      summary: 活动详情
+      description: 返回活动资料、报名统计和详细报名名单。
+      operationId: getEvent
+      parameters:
+        - {name: id, in: path, required: true, description: 活动 ID, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: 活动详情
+          content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/Event"}}}]}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
+  /api/v1/events/{id}/slots:
+    get:
+      tags: [Events]
+      summary: 活动车位
+      description: 返回活动车位及申请车位的 VTC。
+      operationId: getEventSlots
+      parameters:
+        - {name: id, in: path, required: true, description: 活动 ID, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: 车位数组
+          content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/EventSlot"}}}}]}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
+  /api/v1/events/user/{id}:
+    get:
+      tags: [Events]
+      summary: 用户创建的活动
+      operationId: getUserEvents
+      parameters:
+        - {name: id, in: path, required: true, description: TruckersMP 用户 ID, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: 活动数组
+          content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/Event"}}}}]}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/map/playerList:
     get:
       tags: [Map]
@@ -576,6 +640,108 @@ components:
         tmpVersion: {type: string}
         supportGameVersion: {type: string}
         officialGameVersion: {type: string, description: 未配置外部版本来源时为空字符串}
+    EventCollection:
+      type: object
+      properties:
+        featured: {type: array, items: {$ref: "#/components/schemas/Event"}}
+        today: {type: array, items: {$ref: "#/components/schemas/Event"}}
+        now: {type: array, items: {$ref: "#/components/schemas/Event"}}
+        upcoming: {type: array, items: {$ref: "#/components/schemas/Event"}}
+    Event:
+      type: object
+      properties:
+        id: {type: integer}
+        eventType: {$ref: "#/components/schemas/EventType"}
+        name: {type: string}
+        slug: {type: string}
+        game: {type: string, enum: [ETS2, ATS, ETS2 - ProMods]}
+        server: {$ref: "#/components/schemas/EventServer"}
+        language: {type: string}
+        departure: {$ref: "#/components/schemas/EventLocation"}
+        arrive: {$ref: "#/components/schemas/EventLocation"}
+        meetupAt: {$ref: "#/components/schemas/NullableDateTime"}
+        startAt: {$ref: "#/components/schemas/NullableDateTime"}
+        banner: {type: string}
+        map: {type: string}
+        description: {type: string, description: Markdown 活动描述}
+        rule: {type: string, description: Markdown 活动规则}
+        voiceLink: {type: string}
+        externalLink: {type: string}
+        featured: {type: string, enum: [Official, Featured, ""]}
+        vtc: {$ref: "#/components/schemas/EventVTC"}
+        user: {$ref: "#/components/schemas/EventCreator"}
+        attendances: {$ref: "#/components/schemas/EventAttendances"}
+        dlcs: {type: object, additionalProperties: {type: string}, description: Steam DLC AppID 到名称的映射}
+        url: {type: string, description: TruckersMP 活动路径}
+        createdAt: {$ref: "#/components/schemas/NullableDateTime"}
+        updatedAt: {$ref: "#/components/schemas/NullableDateTime"}
+    EventType:
+      type: object
+      properties:
+        key: {type: string, enum: [convoy, truck_show, truck_show_and_convoy]}
+        name: {type: string}
+    EventServer:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+    EventLocation:
+      type: object
+      properties:
+        location: {type: string}
+        city: {type: string}
+    EventVTC:
+      type: object
+      properties:
+        id: {type: integer, description: 非 VTC 活动时可能为 0}
+        name: {type: string, description: 非 VTC 活动时可能为空字符串}
+    EventCreator:
+      type: object
+      properties:
+        id: {type: integer}
+        username: {type: string}
+    EventAttendances:
+      type: object
+      properties:
+        confirmed: {type: integer}
+        unsure: {type: integer}
+        vtcs: {type: integer}
+        confirmedUsers: {type: array, items: {$ref: "#/components/schemas/EventAttendanceUser"}}
+        confirmedVtcs: {type: array, items: {$ref: "#/components/schemas/EventAttendanceVTC"}}
+        unsureUsers: {type: array, items: {$ref: "#/components/schemas/EventAttendanceUser"}}
+    EventAttendanceUser:
+      type: object
+      properties:
+        id: {type: integer}
+        username: {type: string}
+        following: {type: boolean}
+        createdAt: {$ref: "#/components/schemas/NullableDateTime"}
+        updatedAt: {$ref: "#/components/schemas/NullableDateTime"}
+    EventAttendanceVTC:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        following: {type: boolean}
+        createdAt: {$ref: "#/components/schemas/NullableDateTime"}
+        updatedAt: {$ref: "#/components/schemas/NullableDateTime"}
+    EventSlot:
+      type: object
+      properties:
+        number: {type: integer}
+        name: {type: string}
+        imageUrl: {type: string}
+        totalSpaces: {type: integer}
+        available: {type: boolean}
+        eligibility: {type: string, enum: [all, partners, verified, validated_and_verified]}
+        requesters: {type: array, items: {$ref: "#/components/schemas/EventSlotRequester"}}
+    EventSlotRequester:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        logoUrl: {type: string}
+        expectedAttendees: {type: integer, description: 0 表示直接分配车位}
     DateTime:
       type: string
       format: date-time

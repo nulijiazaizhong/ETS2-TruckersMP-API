@@ -29,6 +29,15 @@ func Fail(c *gin.Context, err error) {
 	c.JSON(serviceErr.Status, Response{Code: serviceErr.Code, Msg: serviceErr.Message, Data: nil})
 }
 
+func pathID(c *gin.Context, name string) (int, bool) {
+	value, err := strconv.Atoi(c.Param(name))
+	if err != nil || value < 1 {
+		CreatedError(c, http.StatusBadRequest, 400, name+" 必须是大于 0 的整数")
+		return 0, false
+	}
+	return value, true
+}
+
 func requiredInt(c *gin.Context, name string) (int, bool) {
 	value, ok := optionalInt(c, name)
 	if !ok {

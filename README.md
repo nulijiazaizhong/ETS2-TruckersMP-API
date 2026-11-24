@@ -54,6 +54,10 @@ go run ./cmd/server
 | `GET /server/info?serverId=` | 单个服务器 |
 | `GET /vtc/info?vtcId=` | VTC 信息 |
 | `GET /vtc/memberAll?vtcId=` | VTC 成员 |
+| `GET /events` | 精选、今日、正在进行和即将开始的活动 |
+| `GET /events/{id}` | 活动详情与报名名单 |
+| `GET /events/{id}/slots` | 活动车位及申请车队 |
+| `GET /events/user/{id}` | 指定用户创建的活动 |
 | `GET /map/playerList` | 在线地图玩家，支持名称、ID、服务器和坐标过滤 |
 | `GET /map/online?playerID=` | Trucky 实时在线状态、位置、服务器详情与地点解析 |
 | `GET /map/marker?mapType=1` | 地图标点 |

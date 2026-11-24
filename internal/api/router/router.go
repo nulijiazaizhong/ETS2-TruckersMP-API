@@ -11,6 +11,7 @@ type Dependencies struct {
 	Player           *services.PlayerService
 	VTC              *services.VTCService
 	Query            *services.QueryService
+	Events           *services.EventService
 	Translation      *services.TranslationService
 	Health           *handlers.HealthHandler
 	APIKey           string
@@ -30,6 +31,7 @@ func New(deps Dependencies) *gin.Engine {
 	player := handlers.NewPlayerHandler(deps.Player)
 	vtc := handlers.NewVTCHandler(deps.VTC)
 	query := handlers.NewQueryHandler(deps.Query)
+	events := handlers.NewEventHandler(deps.Events)
 	mapHandler := handlers.NewMapHandler(deps.Query)
 	translation := handlers.NewTranslationHandler(deps.Translation)
 	v1 := router.Group("/api/v1")
@@ -42,6 +44,10 @@ func New(deps Dependencies) *gin.Engine {
 		v1.GET("/server/info", query.Server)
 		v1.GET("/vtc/info", vtc.Info)
 		v1.GET("/vtc/memberAll", vtc.Members)
+		v1.GET("/events", events.Events)
+		v1.GET("/events/user/:id", events.UserEvents)
+		v1.GET("/events/:id", events.Info)
+		v1.GET("/events/:id/slots", events.Slots)
 		v1.GET("/map/playerList", mapHandler.Players)
 		v1.GET("/map/online", mapHandler.Online)
 		v1.GET("/map/marker", mapHandler.Markers)

@@ -26,6 +26,7 @@ cache:
   player_ttl: 5m
   vtc_ttl: 24h
   member_ttl: 10m
+  event_ttl: 1m
   translation_ttl: 720h
 rate_limit:
   enabled: true
