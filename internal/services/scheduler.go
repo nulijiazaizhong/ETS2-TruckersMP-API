@@ -12,21 +12,23 @@ type Scheduler struct {
 		ResetTodayMileage(context.Context) error
 		CleanupHistory(context.Context, time.Duration) error
 	}
-	serverInterval time.Duration
-	mapInterval    time.Duration
-	dlcInterval    time.Duration
+	serverInterval  time.Duration
+	mapInterval     time.Duration
+	versionInterval time.Duration
+	dlcInterval     time.Duration
 }
 
 func NewScheduler(sync *SyncService, repo interface {
 	ResetTodayMileage(context.Context) error
 	CleanupHistory(context.Context, time.Duration) error
-}, serverInterval, mapInterval, dlcInterval time.Duration) *Scheduler {
-	return &Scheduler{sync: sync, repo: repo, serverInterval: serverInterval, mapInterval: mapInterval, dlcInterval: dlcInterval}
+}, serverInterval, mapInterval, versionInterval, dlcInterval time.Duration) *Scheduler {
+	return &Scheduler{sync: sync, repo: repo, serverInterval: serverInterval, mapInterval: mapInterval, versionInterval: versionInterval, dlcInterval: dlcInterval}
 }
 
 func (s *Scheduler) Start(ctx context.Context) {
 	go s.run(ctx, "servers", s.serverInterval, s.sync.Servers)
 	go s.run(ctx, "map", s.mapInterval, s.sync.Map)
+	go s.run(ctx, "version", s.versionInterval, s.sync.Version)
 	go s.run(ctx, "dlc", s.dlcInterval, s.sync.DLC)
 	go s.daily(ctx)
 }

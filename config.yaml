@@ -38,6 +38,7 @@ sync:
   enabled: true
   server_interval: 1m
   map_interval: 1m
+  version_interval: 10m
   dlc_interval: 1h
 truckersmp:
   base_url: https://api.truckersmp.com

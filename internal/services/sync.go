@@ -123,6 +123,25 @@ func (s *SyncService) Map(ctx context.Context) error {
 	return nil
 }
 
+func (s *SyncService) Version(ctx context.Context) error {
+	source, err := s.tmp.Version(ctx)
+	if err != nil {
+		return err
+	}
+	existing, err := s.repo.Version(ctx)
+	if err != nil {
+		return err
+	}
+	item := &models.TMPVersion{
+		TMPVersion: source.Name, SupportETS2GameVersion: source.SupportedGameVersion,
+		SupportATSGameVersion: source.SupportedATSGameVersion,
+	}
+	if existing != nil {
+		item.OfficialGameVersion = existing.OfficialGameVersion
+	}
+	return s.repo.SaveVersion(ctx, item)
+}
+
 func (s *SyncService) DLC(ctx context.Context) error {
 	root, err := s.steam.AppDetails(ctx, 227300)
 	if err != nil {

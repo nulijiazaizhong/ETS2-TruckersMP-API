@@ -87,7 +87,7 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 
 	if cfg.Sync.Enabled {
-		scheduler := services.NewScheduler(syncService, repo, cfg.Sync.ServerInterval.Duration, cfg.Sync.MapInterval.Duration, cfg.Sync.DLCInterval.Duration)
+		scheduler := services.NewScheduler(syncService, repo, cfg.Sync.ServerInterval.Duration, cfg.Sync.MapInterval.Duration, cfg.Sync.VersionInterval.Duration, cfg.Sync.DLCInterval.Duration)
 		scheduler.Start(ctx)
 	}
 	errCh := make(chan error, 1)

@@ -68,10 +68,11 @@ type Config struct {
 		APIKey string `yaml:"api_key"`
 	} `yaml:"security"`
 	Sync struct {
-		Enabled        bool     `yaml:"enabled"`
-		ServerInterval Duration `yaml:"server_interval"`
-		MapInterval    Duration `yaml:"map_interval"`
-		DLCInterval    Duration `yaml:"dlc_interval"`
+		Enabled         bool     `yaml:"enabled"`
+		ServerInterval  Duration `yaml:"server_interval"`
+		MapInterval     Duration `yaml:"map_interval"`
+		VersionInterval Duration `yaml:"version_interval"`
+		DLCInterval     Duration `yaml:"dlc_interval"`
 	} `yaml:"sync"`
 	TruckersMP struct {
 		BaseURL string `yaml:"base_url"`
