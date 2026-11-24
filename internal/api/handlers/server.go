@@ -70,12 +70,3 @@ func (h *QueryHandler) DLC(c *gin.Context) {
 	}
 	OK(c, items)
 }
-
-func (h *QueryHandler) Version(c *gin.Context) {
-	item, err := h.service.Version(c.Request.Context())
-	if err != nil {
-		Fail(c, err)
-		return
-	}
-	OK(c, item)
-}

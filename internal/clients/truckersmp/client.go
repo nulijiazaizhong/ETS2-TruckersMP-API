@@ -107,12 +107,6 @@ func (c *Client) GameTime(ctx context.Context) (int64, error) {
 	return result.GameTime, nil
 }
 
-func (c *Client) Version(ctx context.Context) (Version, error) {
-	var result Version
-	err := c.http.GetJSON(ctx, c.baseURL+"/v2/version", nil, &result)
-	return result, err
-}
-
 func isStatus(err error, status int) bool {
 	var statusErr *external.StatusError
 	return errors.As(err, &statusErr) && statusErr.StatusCode == status

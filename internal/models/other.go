@@ -14,10 +14,3 @@ type DLC struct {
 	Discount           int       `json:"discount"`
 	UpdateTime         time.Time `json:"-"`
 }
-
-type TMPVersion struct {
-	TMPVersion             string `json:"tmpVersion"`
-	SupportETS2GameVersion string `json:"supportETS2GameVersion"`
-	SupportATSGameVersion  string `json:"supportATSGameVersion"`
-	OfficialGameVersion    string `json:"officialGameVersion"`
-}

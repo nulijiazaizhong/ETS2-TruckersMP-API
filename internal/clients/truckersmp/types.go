@@ -142,12 +142,6 @@ type VTCMembers struct {
 	MembersCount int         `json:"members_count"`
 }
 
-type Version struct {
-	Name                    string `json:"name"`
-	SupportedGameVersion    string `json:"supported_game_version"`
-	SupportedATSGameVersion string `json:"supported_ats_game_version"`
-}
-
 type GameTime struct {
 	Error      FlexibleBool `json:"error"`
 	GameTime   int64        `json:"game_time"`

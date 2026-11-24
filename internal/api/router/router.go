@@ -54,7 +54,6 @@ func New(deps Dependencies) *gin.Engine {
 		v1.GET("/map/marker", mapHandler.Markers)
 		v1.GET("/map/playerHistory", mapHandler.History)
 		v1.GET("/dlc/list", query.DLC)
-		v1.GET("/other/tmpVersion", query.Version)
 		v1.GET("/other/translation", translation.Translate)
 	}
 	return router

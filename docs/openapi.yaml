@@ -337,16 +337,6 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-  /api/v1/other/tmpVersion:
-    get:
-      tags: [Other]
-      summary: TruckersMP 版本
-      operationId: getTMPVersion
-      responses:
-        "200": {$ref: "#/components/responses/VersionSuccess"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/other/translation:
     get:
       tags: [Other]
@@ -432,9 +422,6 @@ components:
     DLCListSuccess:
       description: DLC 数组
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/DLC"}}}}]}}}
-    VersionSuccess:
-      description: 版本信息
-      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/TMPVersion"}}}]}}}
     TranslationSuccess:
       description: 翻译结果字符串。翻译服务失败时返回 HTTP 200、业务码 10003。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: string}}}]}}}
@@ -652,14 +639,6 @@ components:
         originalPrice: {type: integer, description: 原价（分）}
         finalPrice: {type: integer, description: 现价（分）}
         discount: {type: integer, description: 折扣百分比}
-    TMPVersion:
-      type: object
-      required: [tmpVersion, supportETS2GameVersion, supportATSGameVersion, officialGameVersion]
-      properties:
-        tmpVersion: {type: string, description: TruckersMP 插件版本，来自上游 name}
-        supportETS2GameVersion: {type: string, description: 支持的欧卡 2 版本，来自 supported_game_version}
-        supportATSGameVersion: {type: string, description: 支持的美卡版本，来自 supported_ats_game_version}
-        officialGameVersion: {type: string, description: 未配置外部版本来源时为空字符串}
     EventCollection:
       type: object
       properties:

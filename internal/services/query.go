@@ -99,10 +99,3 @@ func (s *QueryService) DLCList(ctx context.Context, dlcType *int) ([]models.DLC,
 	}
 	return result, nil
 }
-func (s *QueryService) Version(ctx context.Context) (*models.TMPVersion, error) {
-	item, err := s.repo.Version(ctx)
-	if err == nil && item == nil {
-		return nil, NewError(http.StatusNotFound, 404, "TMP 版本信息尚未同步", nil)
-	}
-	return item, err
-}

@@ -68,11 +68,6 @@ CREATE TABLE IF NOT EXISTS game_steam_dlc (
   discount int NOT NULL DEFAULT 0, internal_id varchar(50), update_time timestamptz NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS game_tmp_version (
-  tmp_version varchar(50) NOT NULL, support_game_version varchar(50) NOT NULL,
-  support_ats_game_version varchar(50) NOT NULL DEFAULT '', official_game_version varchar(50) NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS game_vtc (
   vtc_id int PRIMARY KEY, name varchar(100) NOT NULL, level smallint NOT NULL DEFAULT 1,
   owner_tmp_id int, logo_url varchar(255), cover_url varchar(255), member_count int NOT NULL DEFAULT 0,
