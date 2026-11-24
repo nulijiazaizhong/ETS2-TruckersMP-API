@@ -42,6 +42,7 @@ func New(deps Dependencies) *gin.Engine {
 		v1.GET("/statistics/mileageRankingList", player.Rankings)
 		v1.GET("/server/list", query.Servers)
 		v1.GET("/server/info", query.Server)
+		v1.GET("/server/time", query.ServerTime)
 		v1.GET("/vtc/info", vtc.Info)
 		v1.GET("/vtc/memberAll", vtc.Members)
 		v1.GET("/events", events.Events)

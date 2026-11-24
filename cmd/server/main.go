@@ -74,7 +74,7 @@ func run() error {
 	player := services.NewPlayerService(repo, cacheStore, tmp, translation, cfg.Cache.PlayerTTL.Duration)
 	vtc := services.NewVTCService(repo, cacheStore, tmp, cfg.Cache.VTCTTL.Duration, cfg.Cache.MemberTTL.Duration)
 	events := services.NewEventService(cacheStore, tmp, cfg.Cache.EventTTL.Duration)
-	query, err := services.NewQueryService(repo, trucky, "dlc_categories.yaml")
+	query, err := services.NewQueryService(repo, tmp, trucky, "dlc_categories.yaml")
 	if err != nil {
 		return err
 	}

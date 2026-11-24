@@ -91,6 +91,14 @@ curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&a
     <p>响应为 <a href="#model-server">Server</a> 数组，按 serverId 升序，每项附带近 24 小时人数历史。</p><pre>curl "http://127.0.0.1:9100/api/v1/server/list?isOnline=true"</pre>
     <h2>单个服务器</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/server/info</code></p>
     <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>serverId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>服务器 ID</td></tr></tbody></table><p>响应为 <a href="#model-server">Server</a>；该接口不查询历史，<code>playerHistory</code> 为 null。不存在时返回 HTTP 404。</p><pre>curl "http://127.0.0.1:9100/api/v1/server/info?serverId=2"</pre>
+    <h2>服务器时间</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/server/time</code></p>
+    <p>无参数。实时调用 TruckersMP <code>GET /v2/game_time</code>，将自 2015-09-25 00:00:00 UTC 起的游戏分钟数转换为 RFC3339 时间；不读取本地数据库。</p><pre>curl "http://127.0.0.1:9100/api/v1/server/time"
+
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": {"gameTime":"2082-05-02T10:59:00Z"}
+}</pre>
   </section>
 
   <section id="vtc-info">
@@ -145,12 +153,12 @@ curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&a
   </section>
 
   <section id="version">
-    <h2>TruckersMP 版本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/tmpVersion</code></p><p>无参数。响应包含 <code>tmpVersion</code>、<code>supportGameVersion</code> 和 <code>officialGameVersion</code>；未同步时返回 HTTP 404。官方游戏版本可能为空字符串。</p><pre>curl "http://127.0.0.1:9100/api/v1/other/tmpVersion"
+    <h2>TruckersMP 版本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/tmpVersion</code></p><p>无参数。响应包含 <code>tmpVersion</code>、<code>supportETS2GameVersion</code>、<code>supportATSGameVersion</code> 和 <code>officialGameVersion</code>；未同步时返回 HTTP 404。官方游戏版本可能为空字符串。</p><pre>curl "http://127.0.0.1:9100/api/v1/other/tmpVersion"
 
 {
   "code": 200,
   "msg": "操作成功",
-  "data": {"tmpVersion":"0.7.13.1","supportGameVersion":"1.62.3.3s","officialGameVersion":""}
+  "data": {"tmpVersion":"0.7.13.2","supportETS2GameVersion":"1.62.3.3s","supportATSGameVersion":"1.62.2.2s","officialGameVersion":""}
 }</pre>
     <h2>翻译文本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/translation</code></p>
     <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>text</code></td><td class="required">是</td><td>string</td><td>去除首尾空白后不能为空，最大 5000 字节</td></tr></tbody></table><p>AI 翻译优先，失败时降级到百度翻译，成功结果写入 Redis。响应 <code>data</code> 为字符串。所有翻译服务不可用或未配置时返回 HTTP 502、业务 code 10003。</p><pre>curl --get --data-urlencode "text=Dangerous driving" "http://127.0.0.1:9100/api/v1/other/translation"</pre>

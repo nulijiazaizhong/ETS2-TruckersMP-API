@@ -132,7 +132,10 @@ func (s *SyncService) Version(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	item := &models.TMPVersion{TMPVersion: source.Name, SupportGameVersion: source.SupportedGameVersion}
+	item := &models.TMPVersion{
+		TMPVersion: source.Name, SupportETS2GameVersion: source.SupportedGameVersion,
+		SupportATSGameVersion: source.SupportedATSGameVersion,
+	}
 	if existing != nil {
 		item.OfficialGameVersion = existing.OfficialGameVersion
 	}

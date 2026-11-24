@@ -45,6 +45,15 @@ func (h *QueryHandler) Server(c *gin.Context) {
 	OK(c, item)
 }
 
+func (h *QueryHandler) ServerTime(c *gin.Context) {
+	item, err := h.service.ServerTime(c.Request.Context())
+	if err != nil {
+		Fail(c, err)
+		return
+	}
+	OK(c, item)
+}
+
 func (h *QueryHandler) DLC(c *gin.Context) {
 	dlcType, ok := optionalInt(c, "type")
 	if !ok {

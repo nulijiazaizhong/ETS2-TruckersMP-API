@@ -135,6 +135,17 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
+  /api/v1/server/time:
+    get:
+      tags: [Server]
+      summary: 游戏内服务器时间
+      description: 实时调用 TruckersMP GET /v2/game_time，将自 2015-09-25 00:00:00 UTC 起的游戏分钟数转换为 RFC3339 时间，不读取本地数据库。
+      operationId: getServerTime
+      responses:
+        "200": {$ref: "#/components/responses/ServerTimeSuccess"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/vtc/info:
     get:
       tags: [VTC]
@@ -397,6 +408,9 @@ components:
     ServerSuccess:
       description: 服务器详情。服务器不存在时返回 HTTP 200、业务码 10005。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/Server"}}}]}}}
+    ServerTimeSuccess:
+      description: 游戏内服务器时间
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/ServerTime"}}}]}}}
     VtcSuccess:
       description: VTC 详情。VTC 不存在时业务码为 10002，上游查询失败时业务码为 500，均返回 HTTP 200。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/VTC"}}}]}}}
@@ -553,6 +567,11 @@ components:
       properties:
         playerCount: {type: integer}
         updateTime: {$ref: "#/components/schemas/DateTime"}
+    ServerTime:
+      type: object
+      required: [gameTime]
+      properties:
+        gameTime: {type: string, format: date-time, description: 上游 game_time 分钟数转换后的 UTC 时间}
     VTC:
       type: object
       properties:
@@ -635,10 +654,11 @@ components:
         discount: {type: integer, description: 折扣百分比}
     TMPVersion:
       type: object
-      required: [tmpVersion, supportGameVersion, officialGameVersion]
+      required: [tmpVersion, supportETS2GameVersion, supportATSGameVersion, officialGameVersion]
       properties:
-        tmpVersion: {type: string}
-        supportGameVersion: {type: string}
+        tmpVersion: {type: string, description: TruckersMP 插件版本，来自上游 name}
+        supportETS2GameVersion: {type: string, description: 支持的欧卡 2 版本，来自 supported_game_version}
+        supportATSGameVersion: {type: string, description: 支持的美卡版本，来自 supported_ats_game_version}
         officialGameVersion: {type: string, description: 未配置外部版本来源时为空字符串}
     EventCollection:
       type: object

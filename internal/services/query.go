@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Srlily/TMP-API/go/internal/clients/external"
+	"github.com/Srlily/TMP-API/go/internal/clients/truckersmp"
 	"github.com/Srlily/TMP-API/go/internal/models"
 	"github.com/Srlily/TMP-API/go/internal/repositories"
 	"gopkg.in/yaml.v3"
@@ -16,11 +17,12 @@ import (
 
 type QueryService struct {
 	repo          *repositories.Repository
+	tmp           *truckersmp.Client
 	trucky        *external.TruckyClient
 	dlcCategories map[int]int
 }
 
-func NewQueryService(repo *repositories.Repository, trucky *external.TruckyClient, dlcCategoriesPath string) (*QueryService, error) {
+func NewQueryService(repo *repositories.Repository, tmp *truckersmp.Client, trucky *external.TruckyClient, dlcCategoriesPath string) (*QueryService, error) {
 	data, err := os.ReadFile(dlcCategoriesPath)
 	if err != nil {
 		return nil, fmt.Errorf("read DLC categories: %w", err)
@@ -44,7 +46,7 @@ func NewQueryService(repo *repositories.Repository, trucky *external.TruckyClien
 		}
 		categories[item.AppID] = item.Type
 	}
-	return &QueryService{repo: repo, trucky: trucky, dlcCategories: categories}, nil
+	return &QueryService{repo: repo, tmp: tmp, trucky: trucky, dlcCategories: categories}, nil
 }
 
 func (s *QueryService) Servers(ctx context.Context, online *bool) ([]models.Server, error) {
@@ -56,6 +58,14 @@ func (s *QueryService) Server(ctx context.Context, id int) (*models.Server, erro
 		return nil, NewError(http.StatusOK, 10005, "服务器不存在", nil)
 	}
 	return item, err
+}
+func (s *QueryService) ServerTime(ctx context.Context) (*models.ServerTime, error) {
+	gameTime, err := s.tmp.GameTime(ctx)
+	if err != nil {
+		return nil, NewError(http.StatusBadGateway, 500, "查询服务器时间失败", err)
+	}
+	epoch := time.Date(2015, 9, 25, 0, 0, 0, 0, time.UTC)
+	return &models.ServerTime{GameTime: epoch.Add(time.Duration(gameTime) * time.Minute)}, nil
 }
 func (s *QueryService) OnlinePlayers(ctx context.Context, filter models.MapPlayerFilter) ([]models.OnlinePlayer, error) {
 	return s.repo.OnlinePlayers(ctx, filter)

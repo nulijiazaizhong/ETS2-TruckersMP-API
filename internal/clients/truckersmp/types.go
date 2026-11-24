@@ -143,6 +143,13 @@ type VTCMembers struct {
 }
 
 type Version struct {
-	Name                 string `json:"name"`
-	SupportedGameVersion string `json:"supported_game_version"`
+	Name                    string `json:"name"`
+	SupportedGameVersion    string `json:"supported_game_version"`
+	SupportedATSGameVersion string `json:"supported_ats_game_version"`
+}
+
+type GameTime struct {
+	Error      FlexibleBool `json:"error"`
+	GameTime   int64        `json:"game_time"`
+	Descriptor string       `json:"descriptor"`
 }

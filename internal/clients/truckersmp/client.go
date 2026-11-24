@@ -96,6 +96,17 @@ func (c *Client) VTCMembers(ctx context.Context, id int) (VTCMembers, error) {
 	return result.Response, nil
 }
 
+func (c *Client) GameTime(ctx context.Context) (int64, error) {
+	var result GameTime
+	if err := c.http.GetJSON(ctx, c.baseURL+"/v2/game_time", nil, &result); err != nil {
+		return 0, err
+	}
+	if bool(result.Error) {
+		return 0, &UpstreamError{Descriptor: result.Descriptor}
+	}
+	return result.GameTime, nil
+}
+
 func (c *Client) Version(ctx context.Context) (Version, error) {
 	var result Version
 	err := c.http.GetJSON(ctx, c.baseURL+"/v2/version", nil, &result)

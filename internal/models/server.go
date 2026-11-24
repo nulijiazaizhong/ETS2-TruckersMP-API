@@ -24,3 +24,7 @@ type PlayerHistory struct {
 	PlayerCount int       `json:"playerCount"`
 	UpdateTime  time.Time `json:"updateTime"`
 }
+
+type ServerTime struct {
+	GameTime time.Time `json:"gameTime"`
+}

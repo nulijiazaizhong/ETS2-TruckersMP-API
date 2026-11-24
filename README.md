@@ -52,6 +52,7 @@ go run ./cmd/server
 | `GET /statistics/mileageRankingList?rankingType=1` | 总里程/今日里程排行 |
 | `GET /server/list` | 服务器与近 24 小时人数历史 |
 | `GET /server/info?serverId=` | 单个服务器 |
+| `GET /server/time` | TruckersMP 游戏内服务器时间 |
 | `GET /vtc/info?vtcId=` | VTC 信息 |
 | `GET /vtc/memberAll?vtcId=` | VTC 成员 |
 | `GET /events` | 精选、今日、正在进行和即将开始的活动 |
@@ -92,4 +93,4 @@ docker compose up -d --build api
 
 YAML 未配置的新 DLC 保留数据库分类；新同步的免费 DLC 默认归入 6。价格、名称、描述和图片仍从 Steam 获取。
 
-迁移仅在 PostgreSQL 数据卷首次初始化时自动执行。已有 Java 版数据库可手动执行 `001_schema.sql` 补齐自增默认值；不要重复执行 `002_data.sql`，以免地图主键冲突。
+迁移仅在 PostgreSQL 数据卷首次初始化时自动执行。已有 Java 版数据库可手动执行 `001_schema.sql` 补齐自增默认值；不要重复执行 `002_data.sql`，以免地图主键冲突。已有版本表需执行 `005_tmp_version_ats.sql` 增加美卡版本字段。
