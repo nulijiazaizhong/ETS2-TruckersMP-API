@@ -43,7 +43,7 @@ sync:
 depot_downloader:
   enabled: false
   timeout: 2m
-  work_dir: /tmp/tmp-api-steam-version
+  work_dir: /var/lib/tmp-api-steam-version
   path: /opt/depot-downloader
   execute: DepotDownloader
   exiftool: /usr/bin/exiftool

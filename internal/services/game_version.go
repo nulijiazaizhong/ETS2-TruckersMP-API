@@ -78,7 +78,7 @@ func (r *GameVersionReader) readGame(ctx context.Context, game config.SteamVersi
 		"-username", r.cfg.Username,
 		"-password", r.cfg.Password,
 	}
-	if output, err := r.run(downloadCtx, depotDownloader, gameDir, args...); err != nil {
+	if output, err := r.run(downloadCtx, depotDownloader, r.cfg.WorkDir, args...); err != nil {
 		return "", fmt.Errorf("DepotDownloader failed: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 

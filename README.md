@@ -142,7 +142,7 @@ Docker 镜像已内置 DepotDownloader 和 ExifTool，路径为：
 depot_downloader:
   enabled: true
   timeout: 2m
-  work_dir: /tmp/tmp-api-steam-version
+  work_dir: /var/lib/tmp-api-steam-version
   path: /opt/depot-downloader
   execute: DepotDownloader
   exiftool: /usr/bin/exiftool
@@ -192,6 +192,25 @@ docker compose exec -T postgres psql -U tmpapi -d tmpapi \
 ```bash
 docker compose up -d --build api
 ```
+
+### 首次 Steam Guard 登录
+
+后台同步无法自动输入邮件验证码。首次部署或令牌失效时，需要在本机终端交互执行一次：
+
+```bash
+docker compose exec -it api sh -lc '
+  cd /var/lib/tmp-api-steam-version
+  printf "bin/win_x64/eurotrucks2.exe\n" > /tmp/file-ets2.txt
+  /opt/depot-downloader/DepotDownloader \
+    -app 227300 -depot 227302 -filelist /tmp/file-ets2.txt \
+    -dir /tmp/ets2-bootstrap \
+    -remember-password \
+    -username "$DEPOT_DOWNLOADER_STEAM_USERNAME" \
+    -password "$DEPOT_DOWNLOADER_STEAM_PASSWORD"
+'
+```
+
+按提示输入 Steam Guard 邮件验证码；也可改用 DepotDownloader 的 `-qr` 参数扫码登录。令牌保存在 `steam-version-data` 卷中，后续 ETS2、ATS 定时同步会复用该登录状态。临时下载目录仍按游戏自动删除。
 
 验证：
 

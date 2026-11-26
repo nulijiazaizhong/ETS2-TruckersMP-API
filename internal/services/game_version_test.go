@@ -36,7 +36,7 @@ func TestGameVersionReaderWithFullFileRule(t *testing.T) {
 			if string(content) != "bin/win_x64/eurotrucks2.exe\n" {
 				t.Fatalf("unexpected file list %q", content)
 			}
-			executable := filepath.Join(dir, "depots", "227302", "123", "bin", "win_x64", "eurotrucks2.exe")
+			executable := filepath.Join(dir, "ets2", "depots", "227302", "123", "bin", "win_x64", "eurotrucks2.exe")
 			if err := os.MkdirAll(filepath.Dir(executable), 0o755); err != nil {
 				t.Fatalf("create fixture directory: %v", err)
 			}

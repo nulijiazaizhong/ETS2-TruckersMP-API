@@ -14,6 +14,7 @@ RUN apk add --no-cache ca-certificates tzdata wget exiftool unzip gcompat libgcc
   && rm /tmp/depotdownloader.zip \
   && addgroup -S -g 1000 app && adduser -S -u 1000 -G app app
 WORKDIR /app
+RUN mkdir -p /var/lib/tmp-api-steam-version && chown -R app:app /var/lib/tmp-api-steam-version
 COPY --from=builder /out/tmp-api /app/tmp-api
 COPY config.yaml /app/config.yaml
 COPY dlc_categories.yaml /app/dlc_categories.yaml

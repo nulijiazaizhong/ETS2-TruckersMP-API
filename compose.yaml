@@ -63,6 +63,8 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
     ports:
       - "${APP_PORT:-9100}:9100"
+    volumes:
+      - steam-version-data:/var/lib/tmp-api-steam-version
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9100/health"]
       interval: 30s
@@ -73,3 +75,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  steam-version-data:
