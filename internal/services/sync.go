@@ -15,14 +15,15 @@ import (
 )
 
 type SyncService struct {
-	repo      *repositories.Repository
-	tmp       *truckersmp.Client
-	mapClient *external.MapClient
-	steam     *external.SteamClient
+	repo         *repositories.Repository
+	tmp          *truckersmp.Client
+	mapClient    *external.MapClient
+	steam        *external.SteamClient
+	gameVersions *GameVersionReader
 }
 
-func NewSyncService(repo *repositories.Repository, tmp *truckersmp.Client, mapClient *external.MapClient, steam *external.SteamClient) *SyncService {
-	return &SyncService{repo: repo, tmp: tmp, mapClient: mapClient, steam: steam}
+func NewSyncService(repo *repositories.Repository, tmp *truckersmp.Client, mapClient *external.MapClient, steam *external.SteamClient, gameVersions *GameVersionReader) *SyncService {
+	return &SyncService{repo: repo, tmp: tmp, mapClient: mapClient, steam: steam, gameVersions: gameVersions}
 }
 
 func (s *SyncService) Servers(ctx context.Context) error {
@@ -137,7 +138,18 @@ func (s *SyncService) Version(ctx context.Context) error {
 		SupportATSGameVersion: source.SupportedATSGameVersion,
 	}
 	if existing != nil {
-		item.OfficialGameVersion = existing.OfficialGameVersion
+		item.OfficialGameETS2Version = existing.OfficialGameETS2Version
+		item.OfficialATSGameVersion = existing.OfficialATSGameVersion
+	}
+	versions, err := s.gameVersions.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if version, ok := versions["ets2"]; ok {
+		item.OfficialGameETS2Version = version
+	}
+	if version, ok := versions["ats"]; ok {
+		item.OfficialATSGameVersion = version
 	}
 	return s.repo.SaveVersion(ctx, item)
 }

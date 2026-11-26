@@ -16,8 +16,9 @@ type DLC struct {
 }
 
 type TMPVersion struct {
-	TMPVersion             string `json:"tmpVersion"`
-	SupportETS2GameVersion string `json:"supportETS2GameVersion"`
-	SupportATSGameVersion  string `json:"supportATSGameVersion"`
-	OfficialGameVersion    string `json:"officialGameVersion"`
+	TMPVersion              string `json:"tmpVersion"`
+	SupportETS2GameVersion  string `json:"supportETS2GameVersion"`
+	SupportATSGameVersion   string `json:"supportATSGameVersion"`
+	OfficialGameETS2Version string `json:"officialGameETS2Version"`
+	OfficialATSGameVersion  string `json:"officialATSGameVersion"`
 }

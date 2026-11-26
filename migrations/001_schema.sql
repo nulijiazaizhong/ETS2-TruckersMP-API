@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS game_steam_dlc (
 
 CREATE TABLE IF NOT EXISTS game_tmp_version (
   tmp_version varchar(50) NOT NULL, support_game_version varchar(50) NOT NULL,
-  support_ats_game_version varchar(50) NOT NULL DEFAULT '', official_game_version varchar(50) NOT NULL
+  support_ats_game_version varchar(50) NOT NULL DEFAULT '', official_game_version varchar(50) NOT NULL,
+  official_ats_game_version varchar(50) NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS game_vtc (

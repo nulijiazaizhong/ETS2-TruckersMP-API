@@ -68,6 +68,7 @@ func run() error {
 	mapClient := external.NewMapClient(cfg.TruckersMP.MapURL, httpClient)
 	trucky := external.NewTruckyClient(cfg.Trucky.BaseURL, httpClient)
 	steam := external.NewSteamClient(cfg.Steam.BaseURL, httpClient)
+	gameVersions := services.NewGameVersionReader(cfg.DepotDownloader)
 	ai := external.NewAIClient(httpClient, cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Model, cfg.AI.Prompt)
 	baidu := external.NewBaiduClient(httpClient, cfg.Baidu.AppID, cfg.Baidu.Key)
 	translation := services.NewTranslationService(cacheStore, ai, baidu, cfg.Cache.TranslationTTL.Duration)
@@ -78,7 +79,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	syncService := services.NewSyncService(repo, tmp, mapClient, steam)
+	syncService := services.NewSyncService(repo, tmp, mapClient, steam, gameVersions)
 
 	handler := router.New(router.Dependencies{Player: player, VTC: vtc, Query: query, Events: events, Translation: translation,
 		Health: handlers.NewHealthHandler(repo, cacheStore), APIKey: cfg.Security.APIKey,

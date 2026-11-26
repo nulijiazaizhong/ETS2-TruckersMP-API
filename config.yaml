@@ -40,6 +40,28 @@ sync:
   map_interval: 1m
   version_interval: 10m
   dlc_interval: 1h
+depot_downloader:
+  enabled: false
+  timeout: 2m
+  work_dir: /tmp/tmp-api-steam-version
+  path: /opt/depot-downloader
+  execute: DepotDownloader
+  exiftool: /usr/bin/exiftool
+  games:
+    - key: ets2
+      app_id: 227300
+      depot_id: 227302
+      executable: bin/win_x64/eurotrucks2.exe
+      file_rules:
+        - bin/win_x64/eurotrucks2.exe
+      version_suffix: s
+    - key: ats
+      app_id: 270880
+      depot_id: 270882
+      executable: bin/win_x64/amtrucks.exe
+      file_rules:
+        - bin/win_x64/amtrucks.exe
+      version_suffix: s
 truckersmp:
   base_url: https://api.truckersmp.com
   map_url: https://tracker.ets2map.com/v3/fullmap

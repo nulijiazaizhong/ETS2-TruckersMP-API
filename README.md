@@ -79,7 +79,7 @@ go run ./cmd/server
 - DLC 每小时检查一次，但仅重新拉取超过 24 小时未更新的条目；价格继续使用 Steam `appdetails.price_overview`。
 - DLC 分类优先使用 `dlc_categories.yaml`，未配置的条目保留数据库分类；修改 YAML 后需重新构建并启动容器。
 - 每日重置今日里程，并清理 30 天前的地图与服务器历史。
-- `officialGameVersion` 保留数据库已有值；Go 版不依赖 DepotDownloader 和本机游戏可执行文件。
+- `officialGameETS2Version` 与 `officialATSGameVersion` 通过 DepotDownloader + ExifTool 更新；同步失败时保留数据库旧值。
 
 ## DLC 人工分类
 
@@ -92,5 +92,154 @@ docker compose up -d --build api
 ```
 
 YAML 未配置的新 DLC 保留数据库分类；新同步的免费 DLC 默认归入 6。价格、名称、描述和图片仍从 Steam 获取。
+
+## Steam 游戏版本同步
+
+`GET /api/v1/other/tmpVersion` 返回 TruckersMP 版本及两款 SCS 游戏的 Steam EXE 产品版本：
+
+```json
+{
+  "tmpVersion": "0.7.13.2",
+  "supportETS2GameVersion": "1.62.3.3s",
+  "supportATSGameVersion": "1.62.2.2s",
+  "officialGameETS2Version": "1.62.3.3s",
+  "officialATSGameVersion": "1.62.2.2s"
+}
+```
+
+公开 Steam Web API 无法直接取得 `ProductVersion`，因此使用以下链路：
+
+1. DepotDownloader 按 AppID、DepotID 和 `file_rules` 只下载游戏主程序。
+2. ExifTool 读取 EXE 的 `ProductVersion`。
+3. 追加 `version_suffix` 后写入 `game_tmp_version`。
+4. 每个游戏下载完成后立即删除临时目录。
+
+### 前置条件
+
+- DepotDownloader 3.4.0+，Linux x64 自包含版本。
+- ExifTool。
+- 同时拥有 ETS2 和 ATS 的 Steam 账号。
+- 账号密码只通过环境变量传入，不要写入 `config.yaml` 或提交到 Git。
+- 账号启用 Steam Guard 时，首次运行可能需要交互式确认；服务器建议先在安全环境中完成一次登录并保存登录令牌。
+
+Docker 镜像已内置 DepotDownloader 和 ExifTool，路径为：
+
+```text
+/opt/depot-downloader/DepotDownloader
+/usr/bin/exiftool
+```
+
+### 游戏参数
+
+| 游戏 | key | AppID | DepotID | EXE |
+| --- | --- | ---: | ---: | --- |
+| Euro Truck Simulator 2 | `ets2` | 227300 | 227302 | `bin/win_x64/eurotrucks2.exe` |
+| American Truck Simulator | `ats` | 270880 | 270882 | `bin/win_x64/amtrucks.exe` |
+
+当前 `config.yaml` 使用完整 manifest 相对路径，便于首次部署时定位文件：
+
+```yaml
+depot_downloader:
+  enabled: true
+  timeout: 2m
+  work_dir: /tmp/tmp-api-steam-version
+  path: /opt/depot-downloader
+  execute: DepotDownloader
+  exiftool: /usr/bin/exiftool
+  games:
+    - key: ets2
+      app_id: 227300
+      depot_id: 227302
+      executable: bin/win_x64/eurotrucks2.exe
+      file_rules:
+        - bin/win_x64/eurotrucks2.exe
+      version_suffix: s
+    - key: ats
+      app_id: 270880
+      depot_id: 270882
+      executable: bin/win_x64/amtrucks.exe
+      file_rules:
+        - bin/win_x64/amtrucks.exe
+      version_suffix: s
+```
+
+确认完整路径可稳定下载后，可将 `file_rules` 精简为正则规则：
+
+```yaml
+file_rules:
+  - "regex:(^|/)eurotrucks2\\.exe$"
+```
+
+### 启用
+
+`.env` 配置：
+
+```bash
+DEPOT_DOWNLOADER_ENABLED=true
+DEPOT_DOWNLOADER_STEAM_USERNAME=your-account
+DEPOT_DOWNLOADER_STEAM_PASSWORD=your-password
+```
+
+已有数据库执行迁移：
+
+```bash
+docker compose exec -T postgres psql -U tmpapi -d tmpapi \
+  < migrations/006_official_ats_game_version.sql
+```
+
+重建并启动：
+
+```bash
+docker compose up -d --build api
+```
+
+验证：
+
+```bash
+curl "http://127.0.0.1:9100/api/v1/other/tmpVersion"
+```
+
+关闭 `DEPOT_DOWNLOADER_ENABLED=false` 后，版本同步仍会更新 TruckersMP 字段，但两个 Steam 版本字段保留数据库已有值。
+
+### 手工验证命令
+
+```bash
+DepotDownloader -app 227300 -depot 227302 \
+  -filelist file-ets2.txt -dir /tmp/ets2-version \
+  -remember-password -username "$DEPOT_DOWNLOADER_STEAM_USERNAME" \
+  -password "$DEPOT_DOWNLOADER_STEAM_PASSWORD"
+
+exiftool -ProductVersion \
+  /tmp/ets2-version/depots/227302/*/bin/win_x64/eurotrucks2.exe -S3
+
+DepotDownloader -app 270880 -depot 270882 \
+  -filelist file-ats.txt -dir /tmp/ats-version \
+  -remember-password -username "$DEPOT_DOWNLOADER_STEAM_USERNAME" \
+  -password "$DEPOT_DOWNLOADER_STEAM_PASSWORD"
+
+exiftool -ProductVersion \
+  /tmp/ats-version/depots/270882/*/bin/win_x64/amtrucks.exe -S3
+```
+
+`file-ets2.txt` 内容：
+
+```text
+bin/win_x64/eurotrucks2.exe
+```
+
+`file-ats.txt` 内容：
+
+```text
+bin/win_x64/amtrucks.exe
+```
+
+### 磁盘与复用
+
+- 完整下载 ETS2/ATS 通常需要 25 GB 以上空间，本功能不会下载完整游戏。
+- 两个 Windows 主程序 Depot 约各 60 MiB；使用 `file_rules` 后只下载 EXE，实际占用通常为几 MB。
+- 建议为工具、运行时和临时目录预留 200～500 MB。
+- 每个游戏处理完成后会删除 `work_dir/<key>`，两个游戏串行执行，峰值磁盘不会叠加。
+- 其他项目复用时修改 `games` 中的 `key`、`app_id`、`depot_id`、`executable` 和 `file_rules` 即可；字段名称、数据库迁移和 ExifTool 参数无需修改。
+- 如果 DepotDownloader 报告找不到文件，先保留完整路径规则，查看 manifest 下载出来的实际目录；确认后再改成 `regex:` 规则。
 
 迁移仅在 PostgreSQL 数据卷首次初始化时自动执行。已有 Java 版数据库可手动执行 `001_schema.sql` 补齐自增默认值；不要重复执行 `002_data.sql`，以免地图主键冲突。已有版本表需执行 `005_tmp_version_ats.sql` 增加美卡版本字段。

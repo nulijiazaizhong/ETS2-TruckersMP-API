@@ -13,6 +13,27 @@ import (
 
 type Duration struct{ time.Duration }
 
+type SteamVersionGameConfig struct {
+	Key           string   `yaml:"key"`
+	AppID         int      `yaml:"app_id"`
+	DepotID       int      `yaml:"depot_id"`
+	Executable    string   `yaml:"executable"`
+	FileRules     []string `yaml:"file_rules"`
+	VersionSuffix string   `yaml:"version_suffix"`
+}
+
+type DepotDownloaderConfig struct {
+	Enabled  bool                     `yaml:"enabled"`
+	Timeout  Duration                 `yaml:"timeout"`
+	WorkDir  string                   `yaml:"work_dir"`
+	Path     string                   `yaml:"path"`
+	Execute  string                   `yaml:"execute"`
+	ExifTool string                   `yaml:"exiftool"`
+	Username string                   `yaml:"-"`
+	Password string                   `yaml:"-"`
+	Games    []SteamVersionGameConfig `yaml:"games"`
+}
+
 func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
 	parsed, err := time.ParseDuration(value.Value)
 	if err != nil {
@@ -74,7 +95,8 @@ type Config struct {
 		VersionInterval Duration `yaml:"version_interval"`
 		DLCInterval     Duration `yaml:"dlc_interval"`
 	} `yaml:"sync"`
-	TruckersMP struct {
+	DepotDownloader DepotDownloaderConfig `yaml:"depot_downloader"`
+	TruckersMP      struct {
 		BaseURL string `yaml:"base_url"`
 		MapURL  string `yaml:"map_url"`
 	} `yaml:"truckersmp"`
@@ -132,6 +154,13 @@ func Load(path string) (*Config, error) {
 		{"BAIDU_TRANSLATE_APP_ID", func(v string) error { cfg.Baidu.AppID = v; return nil }},
 		{"BAIDU_TRANSLATE_KEY", func(v string) error { cfg.Baidu.Key = v; return nil }},
 		{"SYNC_ENABLED", func(v string) error { return setBool(v, &cfg.Sync.Enabled) }},
+		{"DEPOT_DOWNLOADER_ENABLED", func(v string) error { return setBool(v, &cfg.DepotDownloader.Enabled) }},
+		{"DEPOT_DOWNLOADER_PATH", func(v string) error { cfg.DepotDownloader.Path = v; return nil }},
+		{"DEPOT_DOWNLOADER_EXECUTE", func(v string) error { cfg.DepotDownloader.Execute = v; return nil }},
+		{"DEPOT_DOWNLOADER_EXIFTOOL", func(v string) error { cfg.DepotDownloader.ExifTool = v; return nil }},
+		{"DEPOT_DOWNLOADER_STEAM_USERNAME", func(v string) error { cfg.DepotDownloader.Username = v; return nil }},
+		{"DEPOT_DOWNLOADER_STEAM_PASSWORD", func(v string) error { cfg.DepotDownloader.Password = v; return nil }},
+		{"STEAM_VERSION_WORK_DIR", func(v string) error { cfg.DepotDownloader.WorkDir = v; return nil }},
 		{"RATE_LIMIT_ENABLED", func(v string) error { return setBool(v, &cfg.RateLimit.Enabled) }},
 		{"RATE_LIMIT_RPM", func(v string) error { return setInt(v, &cfg.RateLimit.RequestsPerMinute) }},
 		{"HTTP_RPM", func(v string) error { return setInt(v, &cfg.HTTP.RequestsPerMinute) }},

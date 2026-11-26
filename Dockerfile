@@ -6,7 +6,13 @@ COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tmp-api ./cmd/server
 
 FROM alpine:3.23
-RUN apk add --no-cache ca-certificates tzdata wget && addgroup -S -g 1000 app && adduser -S -u 1000 -G app app
+ARG DEPOT_DOWNLOADER_VERSION=DepotDownloader_3.4.0
+RUN apk add --no-cache ca-certificates tzdata wget exiftool unzip gcompat libgcc libstdc++ \
+  && wget -q "https://github.com/SteamRE/DepotDownloader/releases/download/${DEPOT_DOWNLOADER_VERSION}/DepotDownloader-linux-x64.zip" -O /tmp/depotdownloader.zip \
+  && unzip -q /tmp/depotdownloader.zip -d /opt/depot-downloader \
+  && chmod +x /opt/depot-downloader/DepotDownloader \
+  && rm /tmp/depotdownloader.zip \
+  && addgroup -S -g 1000 app && adduser -S -u 1000 -G app app
 WORKDIR /app
 COPY --from=builder /out/tmp-api /app/tmp-api
 COPY config.yaml /app/config.yaml
