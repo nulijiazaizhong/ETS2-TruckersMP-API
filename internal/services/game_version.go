@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -78,15 +79,20 @@ func (r *GameVersionReader) readGame(ctx context.Context, game config.SteamVersi
 		"-username", r.cfg.Username,
 		"-password", r.cfg.Password,
 	}
-	if output, err := r.run(downloadCtx, depotDownloader, r.cfg.WorkDir, args...); err != nil {
-		return "", fmt.Errorf("DepotDownloader failed: %w: %s", err, strings.TrimSpace(string(output)))
+	output, downloadErr := r.run(downloadCtx, depotDownloader, r.cfg.WorkDir, args...)
+	if downloadErr != nil {
+		text := string(output)
+		if !strings.Contains(text, "100.00%") || !strings.Contains(text, "Total downloaded:") {
+			return "", fmt.Errorf("DepotDownloader failed: %w: %s", downloadErr, strings.TrimSpace(text))
+		}
+		slog.WarnContext(ctx, "DepotDownloader exited after completed download", "game", game.Key, "error", downloadErr)
 	}
 
 	executable, err := findDownloadedExecutable(gameDir, game.Executable)
 	if err != nil {
 		return "", err
 	}
-	output, err := r.run(ctx, r.cfg.ExifTool, gameDir, "-ProductVersion", executable, "-S3")
+	output, err = r.run(ctx, r.cfg.ExifTool, gameDir, "-ProductVersion", executable, "-S3")
 	if err != nil {
 		return "", fmt.Errorf("ExifTool failed: %w: %s", err, strings.TrimSpace(string(output)))
 	}

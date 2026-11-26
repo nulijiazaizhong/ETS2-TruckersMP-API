@@ -53,14 +53,14 @@ depot_downloader:
       depot_id: 227302
       executable: bin/win_x64/eurotrucks2.exe
       file_rules:
-        - bin/win_x64/eurotrucks2.exe
+        - "regex:(^|/)eurotrucks2\\.exe$"
       version_suffix: s
     - key: ats
       app_id: 270880
       depot_id: 270882
       executable: bin/win_x64/amtrucks.exe
       file_rules:
-        - bin/win_x64/amtrucks.exe
+        - "regex:(^|/)amtrucks\\.exe$"
       version_suffix: s
 truckersmp:
   base_url: https://api.truckersmp.com

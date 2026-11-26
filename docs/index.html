@@ -153,12 +153,12 @@ curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&a
   </section>
 
   <section id="version">
-    <h2>TruckersMP 版本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/tmpVersion</code></p><p>无参数。响应包含 <code>tmpVersion</code>、<code>supportETS2GameVersion</code>、<code>supportATSGameVersion</code>、<code>officialGameETS2Version</code> 和 <code>officialATSGameVersion</code>；未同步时返回 HTTP 404。Steam 版本字段在未启用 DepotDownloader 或同步失败时保留数据库旧值。</p><pre>curl "http://127.0.0.1:9100/api/v1/other/tmpVersion"
+    <h2>TruckersMP 版本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/tmpVersion</code></p><p>无参数。响应包含 <code>tmpVersion</code>、<code>supportETS2GameVersion</code>、<code>supportATSGameVersion</code>、<code>officialETS2GameVersion</code> 和 <code>officialATSGameVersion</code>；未同步时返回 HTTP 404。Steam 版本字段在未启用 DepotDownloader 或同步失败时保留数据库旧值。</p><pre>curl "http://127.0.0.1:9100/api/v1/other/tmpVersion"
 
 {
   "code": 200,
   "msg": "操作成功",
-  "data": {"tmpVersion":"0.7.13.2","supportETS2GameVersion":"1.62.3.3s","supportATSGameVersion":"1.62.2.2s","officialGameETS2Version":"1.62.3.3s","officialATSGameVersion":"1.62.2.2s"}
+  "data": {"tmpVersion":"0.7.13.2","supportETS2GameVersion":"1.62.3.3s","supportATSGameVersion":"1.62.2.2s","officialETS2GameVersion":"1.62.3.3s","officialATSGameVersion":"1.62.2.2s"}
 }</pre>
     <h2>翻译文本</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/other/translation</code></p>
     <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>text</code></td><td class="required">是</td><td>string</td><td>去除首尾空白后不能为空，最大 5000 字节</td></tr></tbody></table><p>AI 翻译优先，失败时降级到百度翻译，成功结果写入 Redis。响应 <code>data</code> 为字符串。所有翻译服务不可用或未配置时返回 HTTP 502、业务 code 10003。</p><pre>curl --get --data-urlencode "text=Dangerous driving" "http://127.0.0.1:9100/api/v1/other/translation"</pre>

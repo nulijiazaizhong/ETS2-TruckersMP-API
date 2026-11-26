@@ -79,7 +79,7 @@ go run ./cmd/server
 - DLC 每小时检查一次，但仅重新拉取超过 24 小时未更新的条目；价格继续使用 Steam `appdetails.price_overview`。
 - DLC 分类优先使用 `dlc_categories.yaml`，未配置的条目保留数据库分类；修改 YAML 后需重新构建并启动容器。
 - 每日重置今日里程，并清理 30 天前的地图与服务器历史。
-- `officialGameETS2Version` 与 `officialATSGameVersion` 通过 DepotDownloader + ExifTool 更新；同步失败时保留数据库旧值。
+- `officialETS2GameVersion` 与 `officialATSGameVersion` 通过 DepotDownloader + ExifTool 更新；同步失败时保留数据库旧值。
 
 ## DLC 人工分类
 
@@ -102,7 +102,7 @@ YAML 未配置的新 DLC 保留数据库分类；新同步的免费 DLC 默认�
   "tmpVersion": "0.7.13.2",
   "supportETS2GameVersion": "1.62.3.3s",
   "supportATSGameVersion": "1.62.2.2s",
-  "officialGameETS2Version": "1.62.3.3s",
+  "officialETS2GameVersion": "1.62.3.3s",
   "officialATSGameVersion": "1.62.2.2s"
 }
 ```
@@ -136,7 +136,7 @@ Docker 镜像已内置 DepotDownloader 和 ExifTool，路径为：
 | Euro Truck Simulator 2 | `ets2` | 227300 | 227302 | `bin/win_x64/eurotrucks2.exe` |
 | American Truck Simulator | `ats` | 270880 | 270882 | `bin/win_x64/amtrucks.exe` |
 
-当前 `config.yaml` 使用完整 manifest 相对路径，便于首次部署时定位文件：
+完整 manifest 相对路径已实测通过后，`config.yaml` 精简为正则文件规则：
 
 ```yaml
 depot_downloader:
@@ -152,22 +152,22 @@ depot_downloader:
       depot_id: 227302
       executable: bin/win_x64/eurotrucks2.exe
       file_rules:
-        - bin/win_x64/eurotrucks2.exe
+        - "regex:(^|/)eurotrucks2\\.exe$"
       version_suffix: s
     - key: ats
       app_id: 270880
       depot_id: 270882
       executable: bin/win_x64/amtrucks.exe
       file_rules:
-        - bin/win_x64/amtrucks.exe
+        - "regex:(^|/)amtrucks\\.exe$"
       version_suffix: s
 ```
 
-确认完整路径可稳定下载后，可将 `file_rules` 精简为正则规则：
+如果 DepotDownloader 找不到文件，排障时可暂时把 `file_rules` 改回完整 manifest 相对路径：
 
 ```yaml
 file_rules:
-  - "regex:(^|/)eurotrucks2\\.exe$"
+  - bin/win_x64/eurotrucks2.exe
 ```
 
 ### 启用
@@ -210,7 +210,7 @@ docker compose exec -it api sh -lc '
 '
 ```
 
-按提示输入 Steam Guard 邮件验证码；也可改用 DepotDownloader 的 `-qr` 参数扫码登录。令牌保存在 `steam-version-data` 卷中，后续 ETS2、ATS 定时同步会复用该登录状态。临时下载目录仍按游戏自动删除。
+按提示输入 Steam Guard 邮件验证码；也可改用 DepotDownloader 的 `-qr` 参数扫码登录。容器的 `HOME` 指向 `steam-version-data` 卷，DepotDownloader 的 `.local/share/IsolatedStorage` 登录令牌会随卷保留，后续 ETS2、ATS 定时同步会复用该登录状态。临时下载目录仍按游戏自动删除。
 
 验证：
 

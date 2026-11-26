@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,7 +44,7 @@ func TestGameVersionReaderWithFullFileRule(t *testing.T) {
 			if err := os.WriteFile(executable, []byte("fixture"), 0o600); err != nil {
 				t.Fatalf("create fixture executable: %v", err)
 			}
-			return nil, nil
+			return []byte("100.00%\nTotal downloaded: 7 bytes\n"), errors.New("exit status 1")
 		}
 		return []byte("1.62.3.3\n"), nil
 	}

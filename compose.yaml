@@ -61,6 +61,7 @@ services:
       BAIDU_TRANSLATE_APP_ID: ${BAIDU_TRANSLATE_APP_ID:-}
       BAIDU_TRANSLATE_KEY: ${BAIDU_TRANSLATE_KEY:-}
       TZ: ${TZ:-Asia/Shanghai}
+      HOME: /var/lib/tmp-api-steam-version
     ports:
       - "${APP_PORT:-9100}:9100"
     volumes:

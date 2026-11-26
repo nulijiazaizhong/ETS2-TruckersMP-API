@@ -61,7 +61,7 @@ func (r *Repository) Version(ctx context.Context) (*models.TMPVersion, error) {
 	err := r.Pool.QueryRow(ctx, `SELECT tmp_version,support_game_version,support_ats_game_version,
 		official_game_version,official_ats_game_version FROM game_tmp_version LIMIT 1`).
 		Scan(&item.TMPVersion, &item.SupportETS2GameVersion, &item.SupportATSGameVersion,
-			&item.OfficialGameETS2Version, &item.OfficialATSGameVersion)
+			&item.OfficialETS2GameVersion, &item.OfficialATSGameVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -80,7 +80,7 @@ func (r *Repository) SaveVersion(ctx context.Context, item *models.TMPVersion) e
 	_, err = tx.Exec(ctx, `INSERT INTO game_tmp_version (tmp_version,support_game_version,support_ats_game_version,
 		official_game_version,official_ats_game_version) VALUES ($1,$2,$3,$4,$5)`,
 		item.TMPVersion, item.SupportETS2GameVersion, item.SupportATSGameVersion,
-		item.OfficialGameETS2Version, item.OfficialATSGameVersion)
+		item.OfficialETS2GameVersion, item.OfficialATSGameVersion)
 	if err != nil {
 		return err
 	}

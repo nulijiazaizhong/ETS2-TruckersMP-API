@@ -138,7 +138,7 @@ func (s *SyncService) Version(ctx context.Context) error {
 		SupportATSGameVersion: source.SupportedATSGameVersion,
 	}
 	if existing != nil {
-		item.OfficialGameETS2Version = existing.OfficialGameETS2Version
+		item.OfficialETS2GameVersion = existing.OfficialETS2GameVersion
 		item.OfficialATSGameVersion = existing.OfficialATSGameVersion
 	}
 	versions, err := s.gameVersions.Read(ctx)
@@ -146,7 +146,7 @@ func (s *SyncService) Version(ctx context.Context) error {
 		return err
 	}
 	if version, ok := versions["ets2"]; ok {
-		item.OfficialGameETS2Version = version
+		item.OfficialETS2GameVersion = version
 	}
 	if version, ok := versions["ats"]; ok {
 		item.OfficialATSGameVersion = version

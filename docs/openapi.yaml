@@ -654,12 +654,12 @@ components:
         discount: {type: integer, description: 折扣百分比}
     TMPVersion:
       type: object
-      required: [tmpVersion, supportETS2GameVersion, supportATSGameVersion, officialGameETS2Version, officialATSGameVersion]
+      required: [tmpVersion, supportETS2GameVersion, supportATSGameVersion, officialETS2GameVersion, officialATSGameVersion]
       properties:
         tmpVersion: {type: string, description: TruckersMP 插件版本，来自上游 name}
         supportETS2GameVersion: {type: string, description: 支持的欧卡 2 版本，来自 supported_game_version}
         supportATSGameVersion: {type: string, description: 支持的美卡版本，来自 supported_ats_game_version}
-        officialGameETS2Version: {type: string, description: Steam 欧卡 2 EXE 产品版本；未启用版本读取时保留旧值}
+        officialETS2GameVersion: {type: string, description: Steam 欧卡 2 EXE 产品版本；未启用版本读取时保留旧值}
         officialATSGameVersion: {type: string, description: Steam 美卡 EXE 产品版本；未启用版本读取时保留旧值}
     EventCollection:
       type: object

@@ -19,6 +19,6 @@ type TMPVersion struct {
 	TMPVersion              string `json:"tmpVersion"`
 	SupportETS2GameVersion  string `json:"supportETS2GameVersion"`
 	SupportATSGameVersion   string `json:"supportATSGameVersion"`
-	OfficialGameETS2Version string `json:"officialGameETS2Version"`
+	OfficialETS2GameVersion string `json:"officialETS2GameVersion"`
 	OfficialATSGameVersion  string `json:"officialATSGameVersion"`
 }
