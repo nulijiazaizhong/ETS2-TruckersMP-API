@@ -70,9 +70,9 @@ trucky:
 steam:
   base_url: https://store.steampowered.com/api/appdetails
 ai:
-  base_url: https://openrouter.ai/api/v1
-  api_key: ""
-  model: openai/gpt-4o-mini
+  base_url: http://127.0.0.1:8080/v1
+  api_key: index
+  model: Index-Translate-35B-A3B
   prompt: "Translate the following text into Simplified Chinese. Return only the translation."
 baidu:
   app_id: ""

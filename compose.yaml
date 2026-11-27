@@ -31,6 +31,21 @@ services:
       timeout: 3s
       retries: 20
 
+  index-translate-proxy:
+    build: ./index-translate-proxy
+    restart: unless-stopped
+    networks:
+      - translation
+      - translation-egress
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   api:
     build: .
     restart: unless-stopped
@@ -38,6 +53,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      index-translate-proxy:
         condition: service_healthy
     environment:
       PORT: 9100
@@ -55,15 +72,18 @@ services:
       DEPOT_DOWNLOADER_STEAM_USERNAME: ${DEPOT_DOWNLOADER_STEAM_USERNAME:-}
       DEPOT_DOWNLOADER_STEAM_PASSWORD: ${DEPOT_DOWNLOADER_STEAM_PASSWORD:-}
       API_KEY: ${API_KEY:-}
-      AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api/v1}
-      AI_API_KEY: ${AI_API_KEY:-}
-      AI_MODEL: ${AI_MODEL:-openai/gpt-4o-mini}
+      AI_BASE_URL: http://index-translate-proxy:8080/v1
+      AI_API_KEY: index
+      AI_MODEL: Index-Translate-35B-A3B
       BAIDU_TRANSLATE_APP_ID: ${BAIDU_TRANSLATE_APP_ID:-}
       BAIDU_TRANSLATE_KEY: ${BAIDU_TRANSLATE_KEY:-}
       TZ: ${TZ:-Asia/Shanghai}
       HOME: /var/lib/tmp-api-steam-version
     ports:
       - "${APP_PORT:-9100}:9100"
+    networks:
+      - default
+      - translation
     volumes:
       - steam-version-data:/var/lib/tmp-api-steam-version
     healthcheck:
@@ -77,3 +97,8 @@ volumes:
   postgres-data:
   redis-data:
   steam-version-data:
+
+networks:
+  translation:
+    internal: true
+  translation-egress:

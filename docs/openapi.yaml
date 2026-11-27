@@ -351,7 +351,7 @@ paths:
     get:
       tags: [Other]
       summary: 翻译文本
-      description: AI 翻译优先，失败时降级到百度翻译，成功结果写入 Redis。
+      description: 通过内部代理调用 Index-Translate，失败时降级到百度翻译，成功结果写入 Redis。
       operationId: translateText
       parameters:
         - name: text

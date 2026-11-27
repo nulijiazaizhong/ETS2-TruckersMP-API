@@ -41,6 +41,19 @@ go run ./cmd/server
 
 设置 `API_KEY` 后，`/api/v1/` 接口需携带 `X-API-Key` 或 `Authorization: Bearer <key>`；健康检查和文档保持公开。
 
+## Index-Translate 翻译
+
+Compose 会同时构建并启动 `index-translate-proxy`，API 固定通过 `http://index-translate-proxy:8080/v1` 调用 `Index-Translate-35B-A3B`。代理源码位于 `index-translate-proxy/`，基于 [bili-translate-proxy](https://github.com/zzhzhouzhou/bili-translate-proxy) 使用 Go 标准库重写，无需 Python 运行时。
+
+代理不发布宿主机端口，只与 API 共享 `translation` 内部网络；另一个 `translation-egress` 网络仅供代理访问 B 站上游。即使代理不校验 API Key，其他宿主机应用和其他 Compose 服务也不能通过端口或默认网络调用它。翻译文本会发送到 B 站公开接口，请勿提交涉密内容。
+
+```bash
+curl --get --data-urlencode "text=Dangerous driving" \
+  "http://127.0.0.1:9100/api/v1/other/translation"
+```
+
+翻译代理仅作为 Compose 服务运行，不提供本机安装、开机启动或交互式配置。Index-Translate 失败时仍可使用 `BAIDU_TRANSLATE_APP_ID` 和 `BAIDU_TRANSLATE_KEY` 配置百度翻译降级。
+
 ## API
 
 所有业务接口使用 `/api/v1` 前缀，响应统一为 `{ "code": 200, "msg": "操作成功", "data": ... }`。
@@ -65,7 +78,7 @@ go run ./cmd/server
 | `GET /map/playerHistory` | 玩家历史轨迹 |
 | `GET /dlc/list` | Steam DLC |
 | `GET /other/tmpVersion` | TruckersMP 版本 |
-| `GET /other/translation?text=` | AI 优先、百度降级的翻译 |
+| `GET /other/translation?text=` | Index-Translate 优先、百度降级的翻译 |
 | `GET /health` | 进程存活 |
 | `GET /ready` | PostgreSQL 与 Redis 就绪检查 |
 
