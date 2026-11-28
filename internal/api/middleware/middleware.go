@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Srlily/TMP-API/go/internal/api/handlers"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/handlers"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 )

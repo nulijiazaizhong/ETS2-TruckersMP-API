@@ -1,6 +1,6 @@
-# TMP API（Go 重构版）
+# ETS2 TruckersMP API
 
-基于 Gin、PostgreSQL、Redis 和标准库 `net/http` 的 TruckersMP 数据服务。原 Java 项目保留在上级目录，本目录可独立构建和部署。
+基于 Gin、PostgreSQL、Redis 和标准库 `net/http` 的 TruckersMP 数据服务，可独立构建和部署。
 
 ## 目录
 

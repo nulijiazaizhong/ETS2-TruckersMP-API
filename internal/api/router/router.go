@@ -1,9 +1,9 @@
 package router
 
 import (
-	"github.com/Srlily/TMP-API/go/internal/api/handlers"
-	"github.com/Srlily/TMP-API/go/internal/api/middleware"
-	"github.com/Srlily/TMP-API/go/internal/services"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/handlers"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/middleware"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
 	"github.com/gin-gonic/gin"
 )
 

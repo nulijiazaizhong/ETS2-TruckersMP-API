@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Srlily/TMP-API/go/internal/clients/external"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
 )
 
 var ErrPlayerNotFound = errors.New("TruckersMP player not found")

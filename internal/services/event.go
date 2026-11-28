@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Srlily/TMP-API/go/internal/cache"
-	"github.com/Srlily/TMP-API/go/internal/clients/truckersmp"
-	"github.com/Srlily/TMP-API/go/internal/models"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/cache"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/truckersmp"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/models"
 	"golang.org/x/sync/singleflight"
 )
 

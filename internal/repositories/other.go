@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Srlily/TMP-API/go/internal/models"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/models"
 	"github.com/jackc/pgx/v5"
 )
 

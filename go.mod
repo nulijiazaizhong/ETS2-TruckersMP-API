@@ -1,4 +1,4 @@
-module github.com/Srlily/TMP-API/go
+module github.com/nulijiazaizhong/ETS2-TruckersMP-API
 
 go 1.26.0
 

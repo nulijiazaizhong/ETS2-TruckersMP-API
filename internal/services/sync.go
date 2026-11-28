@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Srlily/TMP-API/go/internal/clients/external"
-	"github.com/Srlily/TMP-API/go/internal/clients/truckersmp"
-	"github.com/Srlily/TMP-API/go/internal/models"
-	"github.com/Srlily/TMP-API/go/internal/repositories"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/truckersmp"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/models"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/repositories"
 )
 
 type SyncService struct {

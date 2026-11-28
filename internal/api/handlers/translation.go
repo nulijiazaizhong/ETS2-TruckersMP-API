@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Srlily/TMP-API/go/internal/services"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
