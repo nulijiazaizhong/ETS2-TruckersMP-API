@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/handlers"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/router"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/cache"
@@ -19,7 +20,6 @@ import (
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/repositories"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
-	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -72,6 +72,7 @@ func run() error {
 	ai := external.NewAIClient(httpClient, cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Model, cfg.AI.Prompt)
 	baidu := external.NewBaiduClient(httpClient, cfg.Baidu.AppID, cfg.Baidu.Key)
 	translation := services.NewTranslationService(cacheStore, ai, baidu, cfg.Cache.TranslationTTL.Duration)
+	news := services.NewNewsService(httpClient, cacheStore, cfg.News)
 	player := services.NewPlayerService(repo, cacheStore, tmp, translation, cfg.Cache.PlayerTTL.Duration)
 	vtc := services.NewVTCService(repo, cacheStore, tmp, cfg.Cache.VTCTTL.Duration, cfg.Cache.MemberTTL.Duration)
 	events := services.NewEventService(cacheStore, tmp, cfg.Cache.EventTTL.Duration)
@@ -81,7 +82,7 @@ func run() error {
 	}
 	syncService := services.NewSyncService(repo, tmp, mapClient, steam, gameVersions)
 
-	handler := router.New(router.Dependencies{Player: player, VTC: vtc, Query: query, Events: events, Translation: translation,
+	handler := router.New(router.Dependencies{Player: player, VTC: vtc, Query: query, Events: events, Translation: translation, News: news,
 		Health: handlers.NewHealthHandler(repo, cacheStore), APIKey: cfg.Security.APIKey,
 		RateLimitEnabled: cfg.RateLimit.Enabled, RateLimitRPM: cfg.RateLimit.RequestsPerMinute, RateLimitBurst: cfg.RateLimit.Burst})
 	server := &http.Server{Addr: fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port), Handler: handler,

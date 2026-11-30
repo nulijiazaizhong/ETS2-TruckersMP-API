@@ -1,10 +1,10 @@
 package router
 
 import (
+	"github.com/gin-gonic/gin"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/handlers"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/middleware"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
-	"github.com/gin-gonic/gin"
 )
 
 type Dependencies struct {
@@ -13,6 +13,7 @@ type Dependencies struct {
 	Query            *services.QueryService
 	Events           *services.EventService
 	Translation      *services.TranslationService
+	News             *services.NewsService
 	Health           *handlers.HealthHandler
 	APIKey           string
 	RateLimitEnabled bool
@@ -34,6 +35,7 @@ func New(deps Dependencies) *gin.Engine {
 	events := handlers.NewEventHandler(deps.Events)
 	mapHandler := handlers.NewMapHandler(deps.Query)
 	translation := handlers.NewTranslationHandler(deps.Translation)
+	news := handlers.NewNewsHandler(deps.News)
 	v1 := router.Group("/api/v1")
 	v1.Use(middleware.RateLimit(deps.RateLimitEnabled, deps.RateLimitRPM, deps.RateLimitBurst), middleware.Auth(deps.APIKey))
 	{
@@ -56,6 +58,7 @@ func New(deps Dependencies) *gin.Engine {
 		v1.GET("/dlc/list", query.DLC)
 		v1.GET("/other/tmpVersion", query.Version)
 		v1.GET("/other/translation", translation.Translate)
+		v1.GET("/news/list", news.List)
 	}
 	return router
 }

@@ -34,6 +34,18 @@ type DepotDownloaderConfig struct {
 	Games    []SteamVersionGameConfig `yaml:"games"`
 }
 
+type NewsSourceConfig struct {
+	Key  string `yaml:"key"`
+	Name string `yaml:"name"`
+	URL  string `yaml:"url"`
+}
+
+type NewsConfig struct {
+	BlogBaseURL string             `yaml:"blog_base_url"`
+	CacheTTL    Duration           `yaml:"cache_ttl"`
+	Sources     []NewsSourceConfig `yaml:"sources"`
+}
+
 func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
 	parsed, err := time.ParseDuration(value.Value)
 	if err != nil {
@@ -116,6 +128,7 @@ type Config struct {
 		AppID string `yaml:"app_id"`
 		Key   string `yaml:"key"`
 	} `yaml:"baidu"`
+	News NewsConfig `yaml:"news"`
 }
 
 func Load(path string) (*Config, error) {
@@ -164,6 +177,7 @@ func Load(path string) (*Config, error) {
 		{"RATE_LIMIT_ENABLED", func(v string) error { return setBool(v, &cfg.RateLimit.Enabled) }},
 		{"RATE_LIMIT_RPM", func(v string) error { return setInt(v, &cfg.RateLimit.RequestsPerMinute) }},
 		{"HTTP_RPM", func(v string) error { return setInt(v, &cfg.HTTP.RequestsPerMinute) }},
+		{"NEWS_BLOG_BASE_URL", func(v string) error { cfg.News.BlogBaseURL = v; return nil }},
 	}
 	for _, override := range overrides {
 		if value, ok := os.LookupEnv(override.key); ok {

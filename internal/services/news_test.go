@@ -1,0 +1,123 @@
+package services
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
+)
+
+func TestParseRSSNews(t *testing.T) {
+	data := []byte(`<rss version="2.0"><channel><item>
+<title>Introducing Ray Anti-Cheat</title><link>https://truckersmp.com/blog/350</link>
+<description><![CDATA[<p>Today, we are introducing Ray.</p><img src="https://static.truckersmp.com/cover.jpg">]]></description>
+<enclosure url="https://static.truckersmp.com/cover.jpg"/><guid>350</guid>
+<pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><category>News</category>
+</item></channel></rss>`)
+	entries, err := parseFeed(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("entries = %d", len(entries))
+	}
+	item := buildNewsItem(config.NewsSourceConfig{Key: "truckersmp", Name: "TruckersMP"}, entries[0], "https://clog.yean.team")
+	if item.Title != "Introducing Ray Anti-Cheat" || item.Image != "https://static.truckersmp.com/cover.jpg" {
+		t.Fatalf("unexpected item: %+v", item)
+	}
+	if item.Description != "Today, we are introducing Ray." {
+		t.Fatalf("description = %q", item.Description)
+	}
+	if !strings.HasPrefix(item.ArticleURL, "https://clog.yean.team/blog/introducing-ray-anti-cheat-") {
+		t.Fatalf("article URL = %q", item.ArticleURL)
+	}
+	if item.PublishedAt.Format(time.RFC3339) != "2026-11-10T10:29:52Z" {
+		t.Fatalf("publishedAt = %s", item.PublishedAt)
+	}
+}
+
+func TestParseAtomNewsAndSanitizeHTML(t *testing.T) {
+	data := []byte(`<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+<id>tag:blogger.com,1999:blog-1.post-2</id><published>2026-11-29T17:00:00+01:00</published>
+<title>Think Before You MOD</title><link rel="alternate" href="https://blog.scssoft.com/2026/11/think-before-you-mod.html"/>
+<author><name>Alex</name></author><content type="html"><![CDATA[
+<div><a href="https://blogger.googleusercontent.com/full.jpg"><img src="https://blogger.googleusercontent.com/cover.jpg" onerror="alert(1)"></a>
+<br>Dear community<script>alert(1)</script><a href="javascript:alert(1)">bad</a></div>]]></content>
+</entry></feed>`)
+	entries, err := parseFeed(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := buildNewsItem(config.NewsSourceConfig{Key: "scs", Name: "SCS Software"}, entries[0], "https://clog.yean.team")
+	if item.Author != "Alex" || item.Image != "https://blogger.googleusercontent.com/cover.jpg" {
+		t.Fatalf("unexpected item: %+v", item)
+	}
+	for _, forbidden := range []string{"script", "javascript:", "onerror", "alert(1)"} {
+		if strings.Contains(item.Content, forbidden) {
+			t.Fatalf("content contains %q: %s", forbidden, item.Content)
+		}
+	}
+	if !strings.Contains(item.Content, `rel="noopener noreferrer nofollow"`) || !strings.Contains(item.Description, "Dear community") {
+		t.Fatalf("unexpected sanitized content: %s / %s", item.Content, item.Description)
+	}
+}
+
+type newsMemoryCache map[string][]byte
+
+func (c newsMemoryCache) GetJSON(_ context.Context, key string, target any) (bool, error) {
+	data, ok := c[key]
+	if !ok {
+		return false, nil
+	}
+	return true, json.Unmarshal(data, target)
+}
+
+func (c newsMemoryCache) SetJSON(_ context.Context, key string, value any, _ time.Duration) error {
+	data, err := json.Marshal(value)
+	c[key] = data
+	return err
+}
+
+func TestNewsServiceFetchesRSSAndCaches(t *testing.T) {
+	feedCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/feed" {
+			http.NotFound(w, r)
+			return
+		}
+		feedCalls++
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = w.Write([]byte(`<rss><channel><item><title>TruckersMP News</title><link>https://truckersmp.com/blog/350</link><guid>350</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><description><![CDATA[<p>RSS summary</p><img src="https://static.truckersmp.com/cover.jpg">]]></description></item></channel></rss>`))
+	}))
+	defer server.Close()
+	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, config.NewsConfig{
+		BlogBaseURL: "https://clog.yean.team",
+		Sources:     []config.NewsSourceConfig{{Key: "truckersmp", Name: "TruckersMP", URL: server.URL + "/feed"}},
+	})
+	items, err := service.List(context.Background(), "truckersmp", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Content != `<p>RSS summary</p><img src="https://static.truckersmp.com/cover.jpg">` || items[0].Description != "RSS summary" || items[0].Image != "https://static.truckersmp.com/cover.jpg" {
+		t.Fatalf("unexpected items: %+v", items)
+	}
+	if _, err := service.List(context.Background(), "truckersmp", 10); err != nil {
+		t.Fatal(err)
+	}
+	if feedCalls != 1 {
+		t.Fatalf("feed calls = %d, want cached 1", feedCalls)
+	}
+}
+
+func TestSanitizeHTMLKeepsSafeArticleMarkup(t *testing.T) {
+	content := sanitizeHTML(`<h2>Title</h2><ul><li><strong>One</strong></li></ul><iframe src="https://example.com"></iframe><p>Text</p>`)
+	if strings.Contains(content, "iframe") || !strings.Contains(content, "<h2>Title</h2>") || !strings.Contains(content, "<strong>One</strong>") {
+		t.Fatalf("content = %q", content)
+	}
+}

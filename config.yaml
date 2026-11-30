@@ -73,7 +73,17 @@ ai:
   base_url: http://127.0.0.1:8080/v1
   api_key: index
   model: Index-Translate-35B-A3B
-  prompt: "Translate the following text into Simplified Chinese. Return only the translation."
+  prompt: "Translate the following text into Simplified Chinese. Return only the translation. Preserve numeric HTML markers such as [[[0]]] and letter markers such as ⟦TAG_0⟧ unchanged."
 baidu:
   app_id: ""
   key: ""
+news:
+  blog_base_url: https://clog.yean.team
+  cache_ttl: 10m
+  sources:
+    - key: scs
+      name: SCS Software
+      url: https://feeds.feedburner.com/ScsSoftwaresBlog
+    - key: truckersmp
+      name: TruckersMP
+      url: https://truckersmp.com/blog/rss

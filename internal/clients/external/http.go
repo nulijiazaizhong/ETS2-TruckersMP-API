@@ -54,7 +54,6 @@ func (c *Client) DoJSON(ctx context.Context, method, rawURL string, headers map[
 	if err != nil {
 		return err
 	}
-	limiter := c.limiter(parsed.Host)
 	var payload []byte
 	if body != nil {
 		payload, err = json.Marshal(body)
@@ -62,27 +61,46 @@ func (c *Client) DoJSON(ctx context.Context, method, rawURL string, headers map[
 			return err
 		}
 	}
+	data, err := c.do(ctx, method, rawURL, headers, payload, "application/json")
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return fmt.Errorf("decode %s response: %w", parsed.Host, err)
+	}
+	return nil
+}
 
+func (c *Client) GetBytes(ctx context.Context, rawURL string, headers map[string]string) ([]byte, error) {
+	return c.do(ctx, http.MethodGet, rawURL, headers, nil, "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
+}
+
+func (c *Client) do(ctx context.Context, method, rawURL string, headers map[string]string, payload []byte, accept string) ([]byte, error) {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	limiter := c.limiter(parsed.Host)
 	var lastErr error
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		if err := limiter.Wait(ctx); err != nil {
-			return err
+			return nil, err
 		}
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return nil, ctx.Err()
 			case <-time.After(c.backoff * time.Duration(1<<(attempt-1))):
 			}
 		}
 
 		req, err := http.NewRequestWithContext(ctx, method, rawURL, bytes.NewReader(payload))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept", accept)
 		req.Header.Set("User-Agent", "TMP-API-Go/2.0")
-		if body != nil {
+		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		for key, value := range headers {
@@ -101,25 +119,22 @@ func (c *Client) DoJSON(ctx context.Context, method, rawURL string, headers map[
 			continue
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			if err := json.Unmarshal(data, target); err != nil {
-				return fmt.Errorf("decode %s response: %w", parsed.Host, err)
-			}
-			return nil
+			return data, nil
 		}
 
 		lastErr = &StatusError{StatusCode: resp.StatusCode, Body: string(data)[:min(len(data), 512)]}
 		if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500 {
-			return lastErr
+			return nil, lastErr
 		}
 		if retryAfter := parseRetryAfter(resp.Header.Get("Retry-After")); retryAfter > 0 {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return nil, ctx.Err()
 			case <-time.After(retryAfter):
 			}
 		}
 	}
-	return fmt.Errorf("upstream request failed after %d attempts: %w", c.retries+1, lastErr)
+	return nil, fmt.Errorf("upstream request failed after %d attempts: %w", c.retries+1, lastErr)
 }
 
 func (c *Client) limiter(host string) *rate.Limiter {

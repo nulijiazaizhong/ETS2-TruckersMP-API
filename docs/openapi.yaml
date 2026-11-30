@@ -24,6 +24,7 @@ tags:
   - {name: Map, description: 在线玩家、标点和历史轨迹}
   - {name: DLC, description: Steam DLC}
   - {name: Other, description: 版本与翻译}
+  - {name: News, description: SCS Software 与 TruckersMP 资讯}
 paths:
   /health:
     get:
@@ -54,6 +55,35 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Ready"}
+  /api/v1/news/list:
+    get:
+      tags: [News]
+      summary: 获取官方资讯
+      description: 统一整理 SCS Software 与 TruckersMP 的 RSS/Atom，清理 HTML，并返回 Astro_Momo 文章及分享海报地址。
+      operationId: listNews
+      parameters:
+        - name: source
+          in: query
+          description: 缺省返回全部平台；单平台查询失败时返回 502，全部查询会保留其他可用平台。
+          schema: {type: string, enum: [scs, truckersmp]}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 100}
+      responses:
+        "200":
+          description: 按发布时间倒序排列的资讯
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/Response"}
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: "#/components/schemas/NewsItem"}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
   /api/v1/player/info:
     get:
       tags: [Player]
@@ -652,6 +682,24 @@ components:
         originalPrice: {type: integer, description: 原价（分）}
         finalPrice: {type: integer, description: 现价（分）}
         discount: {type: integer, description: 折扣百分比}
+    NewsItem:
+      type: object
+      required: [id, slug, source, sourceName, title, description, content, image, link, articleUrl, shareUrl, publishedAt, author, categories]
+      properties:
+        id: {type: string, description: 平台与原始 GUID 的稳定摘要，用于更新去重}
+        slug: {type: string, description: Astro_Momo 文章及海报文件名}
+        source: {type: string, enum: [scs, truckersmp]}
+        sourceName: {type: string}
+        title: {type: string}
+        description: {type: string}
+        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML}
+        image: {type: string, description: 封面 URL；无法取得时为空字符串}
+        link: {type: string, description: 原始资讯地址}
+        articleUrl: {type: string, format: uri, description: Astro_Momo 自动文章地址}
+        shareUrl: {type: string, format: uri, description: Astro_Momo 构建时生成的分享海报}
+        publishedAt: {$ref: "#/components/schemas/DateTime"}
+        author: {type: string}
+        categories: {type: array, items: {type: string}}
     TMPVersion:
       type: object
       required: [tmpVersion, supportETS2GameVersion, supportATSGameVersion, officialETS2GameVersion, officialATSGameVersion]

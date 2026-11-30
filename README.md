@@ -79,10 +79,17 @@ curl --get --data-urlencode "text=Dangerous driving" \
 | `GET /dlc/list` | Steam DLC |
 | `GET /other/tmpVersion` | TruckersMP 版本 |
 | `GET /other/translation?text=` | Index-Translate 优先、百度降级的翻译 |
+| `GET /news/list?source=scs&limit=10` | SCS Software、TruckersMP 资讯；返回整理后的正文、封面、博客文章与海报地址 |
 | `GET /health` | 进程存活 |
 | `GET /ready` | PostgreSQL 与 Redis 就绪检查 |
 
 完整参数和模型见 OpenAPI 文档。
+
+## 官方资讯
+
+`/api/v1/news/list` 支持 `source=scs|truckersmp` 和 `limit=1..100`，结果按发布时间倒序并缓存 10 分钟。SCS 使用 FeedBurner Atom，TruckersMP 使用博客 RSS；网络无法直连 FeedBurner 时可通过标准 `HTTPS_PROXY` 环境变量使用代理。
+
+`NEWS_BLOG_BASE_URL` 默认是 `https://clog.yean.team`，用于生成 `articleUrl` 和 `shareUrl`。Astro_Momo 仓库的定时工作流调用此接口自动创建文章，并通过 `/other/translation` 将标题、摘要和正文翻译成中文；因此同步资讯前必须启用 Index-Translate 或百度翻译。博客构建时生成中文分享海报。默认翻译提示词会保留数字与字母占位符；自定义 `ai.prompt` 时也应保留这一要求。接口会移除脚本、iframe、事件属性及非 HTTP(S) 链接，避免把不可信 Feed 内容直接发布到博客。
 
 ## 同步与可靠性
 
