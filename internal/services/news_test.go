@@ -27,14 +27,14 @@ func TestParseRSSNews(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("entries = %d", len(entries))
 	}
-	item := buildNewsItem(config.NewsSourceConfig{Key: "truckersmp", Name: "TruckersMP"}, entries[0], "https://clog.yean.team")
+	item := buildNewsItem(config.NewsSourceConfig{Key: "truckersmp", Name: "TruckersMP"}, entries[0], "https://blog.yean.team")
 	if item.Title != "Introducing Ray Anti-Cheat" || item.Image != "https://static.truckersmp.com/cover.jpg" {
 		t.Fatalf("unexpected item: %+v", item)
 	}
 	if item.Description != "Today, we are introducing Ray." {
 		t.Fatalf("description = %q", item.Description)
 	}
-	if !strings.HasPrefix(item.ArticleURL, "https://clog.yean.team/blog/introducing-ray-anti-cheat-") {
+	if !strings.HasPrefix(item.ArticleURL, "https://blog.yean.team/blog/introducing-ray-anti-cheat-") {
 		t.Fatalf("article URL = %q", item.ArticleURL)
 	}
 	if item.PublishedAt.Format(time.RFC3339) != "2026-11-10T10:29:52Z" {
@@ -54,7 +54,7 @@ func TestParseAtomNewsAndSanitizeHTML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item := buildNewsItem(config.NewsSourceConfig{Key: "scs", Name: "SCS Software"}, entries[0], "https://clog.yean.team")
+	item := buildNewsItem(config.NewsSourceConfig{Key: "scs", Name: "SCS Software"}, entries[0], "https://blog.yean.team")
 	if item.Author != "Alex" || item.Image != "https://blogger.googleusercontent.com/cover.jpg" {
 		t.Fatalf("unexpected item: %+v", item)
 	}
@@ -97,7 +97,7 @@ func TestNewsServiceFetchesRSSAndCaches(t *testing.T) {
 	}))
 	defer server.Close()
 	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, config.NewsConfig{
-		BlogBaseURL: "https://clog.yean.team",
+		BlogBaseURL: "https://blog.yean.team",
 		Sources:     []config.NewsSourceConfig{{Key: "truckersmp", Name: "TruckersMP", URL: server.URL + "/feed"}},
 	})
 	items, err := service.List(context.Background(), "truckersmp", 10)

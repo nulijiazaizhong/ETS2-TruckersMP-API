@@ -42,7 +42,7 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 	}
 	blogBaseURL := strings.TrimRight(cfg.BlogBaseURL, "/")
 	if blogBaseURL == "" {
-		blogBaseURL = "https://clog.yean.team"
+		blogBaseURL = "https://blog.yean.team"
 	}
 	return &NewsService{client: client, cache: cacheStore, ttl: ttl, blogBaseURL: blogBaseURL, sources: cfg.Sources}
 }
