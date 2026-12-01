@@ -65,6 +65,9 @@ func (c *Client) DoJSON(ctx context.Context, method, rawURL string, headers map[
 	if err != nil {
 		return err
 	}
+	if target == nil {
+		return nil
+	}
 	if err := json.Unmarshal(data, target); err != nil {
 		return fmt.Errorf("decode %s response: %w", parsed.Host, err)
 	}

@@ -28,11 +28,15 @@ type newsCache interface {
 }
 
 type NewsService struct {
-	client      *external.Client
-	cache       newsCache
-	ttl         time.Duration
-	blogBaseURL string
-	sources     []config.NewsSourceConfig
+	client           *external.Client
+	cache            newsCache
+	ttl              time.Duration
+	blogBaseURL      string
+	sources          []config.NewsSourceConfig
+	githubRepository string
+	githubToken      string
+	githubAPIBaseURL string
+	dispatchMu       sync.Mutex
 }
 
 func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.NewsConfig) *NewsService {
@@ -44,7 +48,15 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 	if blogBaseURL == "" {
 		blogBaseURL = "https://blog.yean.team"
 	}
-	return &NewsService{client: client, cache: cacheStore, ttl: ttl, blogBaseURL: blogBaseURL, sources: cfg.Sources}
+	githubRepository := strings.TrimSpace(cfg.GitHubRepository)
+	if githubRepository == "" {
+		githubRepository = "nulijiazaizhong/Astro_Momo"
+	}
+	return &NewsService{
+		client: client, cache: cacheStore, ttl: ttl, blogBaseURL: blogBaseURL, sources: cfg.Sources,
+		githubRepository: githubRepository, githubToken: strings.TrimSpace(cfg.GitHubToken),
+		githubAPIBaseURL: "https://api.github.com",
+	}
 }
 
 func (s *NewsService) Sources() []string {
@@ -117,7 +129,75 @@ func (s *NewsService) cachedSource(ctx context.Context, source config.NewsSource
 	if err := s.cache.SetJSON(ctx, cacheKey, items, s.ttl); err != nil {
 		return nil, err
 	}
+	s.dispatchNewItems(ctx, source.Key, items)
 	return items, nil
+}
+
+func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, items []models.NewsItem) {
+	if s.githubToken == "" {
+		return
+	}
+	s.dispatchMu.Lock()
+	defer s.dispatchMu.Unlock()
+
+	stateKey := "news:dispatched:" + sourceKey
+	currentIDs := make([]string, 0, len(items))
+	for _, item := range items {
+		currentIDs = append(currentIDs, item.ID)
+	}
+	var knownIDs []string
+	hit, err := s.cache.GetJSON(ctx, stateKey, &knownIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "load news dispatch state failed", "source", sourceKey, "error", err)
+		return
+	}
+	if !hit {
+		if err := s.cache.SetJSON(ctx, stateKey, currentIDs, 0); err != nil {
+			slog.WarnContext(ctx, "save news dispatch baseline failed", "source", sourceKey, "error", err)
+			return
+		}
+		slog.InfoContext(ctx, "news dispatch baseline recorded", "source", sourceKey, "items", len(currentIDs))
+		return
+	}
+
+	known := make(map[string]bool, len(knownIDs))
+	for _, id := range knownIDs {
+		known[id] = true
+	}
+	newIDs := make([]string, 0)
+	for _, id := range currentIDs {
+		if !known[id] {
+			newIDs = append(newIDs, id)
+		}
+	}
+	if len(newIDs) == 0 {
+		return
+	}
+
+	repository := strings.Split(s.githubRepository, "/")
+	if len(repository) != 2 || repository[0] == "" || repository[1] == "" {
+		slog.ErrorContext(ctx, "news GitHub repository is invalid", "repository", s.githubRepository)
+		return
+	}
+	dispatchURL := fmt.Sprintf("%s/repos/%s/%s/dispatches", s.githubAPIBaseURL, url.PathEscape(repository[0]), url.PathEscape(repository[1]))
+	headers := map[string]string{
+		"Authorization":        "Bearer " + s.githubToken,
+		"Accept":               "application/vnd.github+json",
+		"X-GitHub-Api-Version": "2022-11-28",
+	}
+	body := map[string]any{
+		"event_type":     "official-news-updated",
+		"client_payload": map[string]any{"source": sourceKey, "ids": newIDs},
+	}
+	if err := s.client.DoJSON(ctx, http.MethodPost, dispatchURL, headers, body, nil); err != nil {
+		slog.WarnContext(ctx, "news repository dispatch failed", "source", sourceKey, "repository", s.githubRepository, "new_items", len(newIDs), "error", err)
+		return
+	}
+	if err := s.cache.SetJSON(ctx, stateKey, currentIDs, 0); err != nil {
+		slog.WarnContext(ctx, "save news dispatch state failed", "source", sourceKey, "error", err)
+		return
+	}
+	slog.InfoContext(ctx, "news repository dispatch sent", "source", sourceKey, "repository", s.githubRepository, "new_items", len(newIDs))
 }
 
 type feedEntry struct {

@@ -115,6 +115,72 @@ func TestNewsServiceFetchesRSSAndCaches(t *testing.T) {
 	}
 }
 
+func TestNewsServiceDispatchesOnlyNewItemsAndRetries(t *testing.T) {
+	feedCalls := 0
+	dispatchCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/feed":
+			feedCalls++
+			newEntry := ""
+			if feedCalls > 1 {
+				newEntry = `<item><title>New SCS News</title><link>https://blog.scssoft.com/new</link><guid>new</guid><pubDate>Tue, 01 Dec 2026 16:00:00 +0000</pubDate></item>`
+			}
+			_, _ = w.Write([]byte(`<rss><channel>` + newEntry + `<item><title>Old SCS News</title><link>https://blog.scssoft.com/old</link><guid>old</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate></item></channel></rss>`))
+		case "/repos/owner/blog/dispatches":
+			dispatchCalls++
+			if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer test-token" {
+				t.Errorf("unexpected dispatch method or authorization: %s", r.Method)
+			}
+			var body struct {
+				EventType     string `json:"event_type"`
+				ClientPayload struct {
+					Source string   `json:"source"`
+					IDs    []string `json:"ids"`
+				} `json:"client_payload"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode dispatch: %v", err)
+			}
+			if body.EventType != "official-news-updated" || body.ClientPayload.Source != "scs" || len(body.ClientPayload.IDs) != 1 || !strings.HasPrefix(body.ClientPayload.IDs[0], "scs:") {
+				t.Errorf("unexpected dispatch body: %+v", body)
+			}
+			if dispatchCalls == 1 {
+				http.Error(w, `{"message":"temporary failure"}`, http.StatusInternalServerError)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	cache := newsMemoryCache{}
+	service := NewNewsService(external.New(time.Second, 0, 0, 1000), cache, config.NewsConfig{
+		BlogBaseURL: "https://blog.yean.team", CacheTTL: config.Duration{Duration: time.Hour},
+		GitHubRepository: "owner/blog", GitHubToken: "test-token",
+		Sources: []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
+	})
+	service.githubAPIBaseURL = server.URL
+
+	if _, err := service.List(context.Background(), "scs", 10); err != nil {
+		t.Fatal(err)
+	}
+	if dispatchCalls != 0 {
+		t.Fatalf("baseline dispatched %d events", dispatchCalls)
+	}
+	for _, wantCalls := range []int{1, 2, 2} {
+		delete(cache, "news:scs")
+		if _, err := service.List(context.Background(), "scs", 10); err != nil {
+			t.Fatal(err)
+		}
+		if dispatchCalls != wantCalls {
+			t.Fatalf("dispatch calls = %d, want %d", dispatchCalls, wantCalls)
+		}
+	}
+}
+
 func TestSanitizeHTMLKeepsSafeArticleMarkup(t *testing.T) {
 	content := sanitizeHTML(`<h2>Title</h2><ul><li><strong>One</strong></li></ul><iframe src="https://example.com"></iframe><p>Text</p>`)
 	if strings.Contains(content, "iframe") || !strings.Contains(content, "<h2>Title</h2>") || !strings.Contains(content, "<strong>One</strong>") {

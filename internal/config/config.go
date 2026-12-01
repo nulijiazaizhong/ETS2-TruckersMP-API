@@ -41,9 +41,11 @@ type NewsSourceConfig struct {
 }
 
 type NewsConfig struct {
-	BlogBaseURL string             `yaml:"blog_base_url"`
-	CacheTTL    Duration           `yaml:"cache_ttl"`
-	Sources     []NewsSourceConfig `yaml:"sources"`
+	BlogBaseURL      string             `yaml:"blog_base_url"`
+	CacheTTL         Duration           `yaml:"cache_ttl"`
+	GitHubRepository string             `yaml:"github_repository"`
+	GitHubToken      string             `yaml:"github_token"`
+	Sources          []NewsSourceConfig `yaml:"sources"`
 }
 
 func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
@@ -178,6 +180,8 @@ func Load(path string) (*Config, error) {
 		{"RATE_LIMIT_RPM", func(v string) error { return setInt(v, &cfg.RateLimit.RequestsPerMinute) }},
 		{"HTTP_RPM", func(v string) error { return setInt(v, &cfg.HTTP.RequestsPerMinute) }},
 		{"NEWS_BLOG_BASE_URL", func(v string) error { cfg.News.BlogBaseURL = v; return nil }},
+		{"NEWS_GITHUB_REPOSITORY", func(v string) error { cfg.News.GitHubRepository = v; return nil }},
+		{"NEWS_GITHUB_TOKEN", func(v string) error { cfg.News.GitHubToken = v; return nil }},
 	}
 	for _, override := range overrides {
 		if value, ok := os.LookupEnv(override.key); ok {

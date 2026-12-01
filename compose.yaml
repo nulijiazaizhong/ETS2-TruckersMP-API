@@ -78,6 +78,8 @@ services:
       BAIDU_TRANSLATE_APP_ID: ${BAIDU_TRANSLATE_APP_ID:-}
       BAIDU_TRANSLATE_KEY: ${BAIDU_TRANSLATE_KEY:-}
       NEWS_BLOG_BASE_URL: ${NEWS_BLOG_BASE_URL:-https://blog.yean.team}
+      NEWS_GITHUB_REPOSITORY: ${NEWS_GITHUB_REPOSITORY:-nulijiazaizhong/Astro_Momo}
+      NEWS_GITHUB_TOKEN: ${NEWS_GITHUB_TOKEN:-}
       TZ: ${TZ:-Asia/Shanghai}
       HOME: /var/lib/tmp-api-steam-version
     ports:
