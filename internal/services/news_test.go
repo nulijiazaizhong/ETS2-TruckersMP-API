@@ -145,7 +145,7 @@ func TestNewsServiceDispatchesOnlyNewItemsAndRetries(t *testing.T) {
 			if body.EventType != "official-news-updated" || body.ClientPayload.Source != "scs" || len(body.ClientPayload.IDs) != 1 || !strings.HasPrefix(body.ClientPayload.IDs[0], "scs:") {
 				t.Errorf("unexpected dispatch body: %+v", body)
 			}
-			if dispatchCalls == 1 {
+			if dispatchCalls == 2 {
 				http.Error(w, `{"message":"temporary failure"}`, http.StatusInternalServerError)
 				return
 			}
@@ -167,10 +167,10 @@ func TestNewsServiceDispatchesOnlyNewItemsAndRetries(t *testing.T) {
 	if _, err := service.List(context.Background(), "scs", 10); err != nil {
 		t.Fatal(err)
 	}
-	if dispatchCalls != 0 {
-		t.Fatalf("baseline dispatched %d events", dispatchCalls)
+	if dispatchCalls != 1 {
+		t.Fatalf("initial dispatch calls = %d, want 1", dispatchCalls)
 	}
-	for _, wantCalls := range []int{1, 2, 2} {
+	for _, wantCalls := range []int{2, 3, 3} {
 		delete(cache, "news:scs")
 		if _, err := service.List(context.Background(), "scs", 10); err != nil {
 			t.Fatal(err)

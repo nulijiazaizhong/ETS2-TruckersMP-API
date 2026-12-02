@@ -52,9 +52,13 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 	if githubRepository == "" {
 		githubRepository = "nulijiazaizhong/Astro_Momo"
 	}
+	githubToken := strings.TrimSpace(cfg.GitHubToken)
+	if githubToken == "" {
+		slog.Warn("news repository dispatch disabled: NEWS_GITHUB_TOKEN is empty")
+	}
 	return &NewsService{
 		client: client, cache: cacheStore, ttl: ttl, blogBaseURL: blogBaseURL, sources: cfg.Sources,
-		githubRepository: githubRepository, githubToken: strings.TrimSpace(cfg.GitHubToken),
+		githubRepository: githubRepository, githubToken: githubToken,
 		githubAPIBaseURL: "https://api.github.com",
 	}
 }
@@ -146,20 +150,11 @@ func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, it
 		currentIDs = append(currentIDs, item.ID)
 	}
 	var knownIDs []string
-	hit, err := s.cache.GetJSON(ctx, stateKey, &knownIDs)
+	_, err := s.cache.GetJSON(ctx, stateKey, &knownIDs)
 	if err != nil {
 		slog.WarnContext(ctx, "load news dispatch state failed", "source", sourceKey, "error", err)
 		return
 	}
-	if !hit {
-		if err := s.cache.SetJSON(ctx, stateKey, currentIDs, 0); err != nil {
-			slog.WarnContext(ctx, "save news dispatch baseline failed", "source", sourceKey, "error", err)
-			return
-		}
-		slog.InfoContext(ctx, "news dispatch baseline recorded", "source", sourceKey, "items", len(currentIDs))
-		return
-	}
-
 	known := make(map[string]bool, len(knownIDs))
 	for _, id := range knownIDs {
 		known[id] = true

@@ -91,7 +91,7 @@ curl --get --data-urlencode "text=Dangerous driving" \
 
 `NEWS_BLOG_BASE_URL` 默认是 `https://blog.yean.team`，用于生成 `articleUrl` 和 `shareUrl`。Astro_Momo 仓库的工作流调用此接口自动创建文章，并通过 `/other/translation` 将标题、摘要和正文翻译成中文；因此同步资讯前必须启用 Index-Translate 或百度翻译。博客构建时生成中文分享海报。默认翻译提示词会保留数字与字母占位符；自定义 `ai.prompt` 时也应保留这一要求。接口会移除脚本、iframe、事件属性及非 HTTP(S) 链接，避免把不可信 Feed 内容直接发布到博客。
 
-设置 `NEWS_GITHUB_TOKEN` 后，接口发现新文章会通过 `repository_dispatch` 主动触发 Astro_Momo 的 `Sync official news` 工作流，不再只依赖 GitHub 定时调度；定时任务仍保留为兜底。`NEWS_GITHUB_REPOSITORY` 默认是 `nulijiazaizhong/Astro_Momo`。Token 只需该仓库的 Contents 读写权限，且只保存在 API 服务端。首次启用时记录当前文章为基线，之后只通知新增文章；通知失败会记录日志并在下次 RSS 刷新时重试，不影响 `/news/list` 返回。
+设置 `NEWS_GITHUB_TOKEN` 后，接口发现新文章会通过 `repository_dispatch` 主动触发 Astro_Momo 的 `Sync official news` 工作流，不再只依赖 GitHub 定时调度；定时任务仍保留为兜底。`NEWS_GITHUB_REPOSITORY` 默认是 `nulijiazaizhong/Astro_Momo`。Token 只需该仓库的 Contents 读写权限，且只保存在 API 服务端。首次启用也会触发一次同步，用于补齐启用前已发现但博客尚未发布的文章，之后只通知新增文章；通知失败会记录日志并在下次 RSS 刷新时重试，不影响 `/news/list` 返回。
 
 ## 同步与可靠性
 
