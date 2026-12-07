@@ -19,6 +19,7 @@ tags:
   - {name: Health, description: 存活和依赖就绪检查}
   - {name: Player, description: 玩家资料、里程与排行榜}
   - {name: Server, description: TruckersMP 服务器}
+  - {name: Traffic, description: TruckersMP 游戏内路况}
   - {name: VTC, description: 车队与成员}
   - {name: Events, description: TruckersMP 官方活动、车位和用户活动}
   - {name: Map, description: 在线玩家、标点和历史轨迹}
@@ -173,6 +174,30 @@ paths:
       operationId: getServerTime
       responses:
         "200": {$ref: "#/components/responses/ServerTimeSuccess"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "502": {$ref: "#/components/responses/UpstreamError"}
+  /api/v1/traffic:
+    get:
+      tags: [Traffic]
+      summary: 查询服务器路况
+      description: 实时调用 Trucky GET /v2/traffic，返回按国家或地区分组的城市、道路等地点路况，响应字段由 Trucky 提供。
+      operationId: getTraffic
+      parameters:
+        - {name: game, in: query, required: true, description: 游戏代码, schema: {type: string, enum: [ets2, ats], example: ets2}}
+        - {name: server, in: query, required: true, description: Trucky 服务器代码，例如 sim1、eusim, schema: {type: string, example: sim1}}
+      responses:
+        "200":
+          description: 按国家或地区分组的路况
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/Response"}
+                  - type: object
+                    properties:
+                      data: {type: array, items: {type: object}}
+        "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "502": {$ref: "#/components/responses/UpstreamError"}

@@ -3,9 +3,10 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
-	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
 )
 
 type QueryHandler struct{ service *services.QueryService }
@@ -47,6 +48,25 @@ func (h *QueryHandler) Server(c *gin.Context) {
 
 func (h *QueryHandler) ServerTime(c *gin.Context) {
 	item, err := h.service.ServerTime(c.Request.Context())
+	if err != nil {
+		Fail(c, err)
+		return
+	}
+	OK(c, item)
+}
+
+func (h *QueryHandler) Traffic(c *gin.Context) {
+	game := c.Query("game")
+	if game != "ets2" && game != "ats" {
+		CreatedError(c, http.StatusBadRequest, 400, "game 仅支持 ets2 或 ats")
+		return
+	}
+	server := strings.TrimSpace(c.Query("server"))
+	if server == "" {
+		CreatedError(c, http.StatusBadRequest, 400, "server 不能为空")
+		return
+	}
+	item, err := h.service.Traffic(c.Request.Context(), game, server)
 	if err != nil {
 		Fail(c, err)
 		return

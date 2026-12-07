@@ -77,6 +77,13 @@ func (s *QueryService) OnlinePlayerStatus(ctx context.Context, playerID int) (js
 	}
 	return item, nil
 }
+func (s *QueryService) Traffic(ctx context.Context, game, server string) (json.RawMessage, error) {
+	item, err := s.trucky.Traffic(ctx, game, server)
+	if err != nil {
+		return nil, NewError(http.StatusBadGateway, 500, "查询路况信息失败", err)
+	}
+	return item, nil
+}
 func (s *QueryService) MapMarkers(ctx context.Context, filter models.MapMarkerFilter) ([]models.MapMarker, error) {
 	return s.repo.MapMarkers(ctx, filter)
 }
