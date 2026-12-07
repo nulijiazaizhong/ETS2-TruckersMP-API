@@ -27,14 +27,14 @@ func TestParseRSSNews(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("entries = %d", len(entries))
 	}
-	item := buildNewsItem(config.NewsSourceConfig{Key: "truckersmp", Name: "TruckersMP"}, entries[0], "https://blog.yean.team")
+	item := buildNewsItem(config.NewsSourceConfig{Key: "truckersmp", Name: "TruckersMP"}, entries[0], "https://news.example.com")
 	if item.Title != "Introducing Ray Anti-Cheat" || item.Image != "https://static.truckersmp.com/cover.jpg" {
 		t.Fatalf("unexpected item: %+v", item)
 	}
 	if item.Description != "Today, we are introducing Ray." {
 		t.Fatalf("description = %q", item.Description)
 	}
-	if !strings.HasPrefix(item.ArticleURL, "https://blog.yean.team/blog/introducing-ray-anti-cheat-") {
+	if !strings.HasPrefix(item.ArticleURL, "https://news.example.com/blog/introducing-ray-anti-cheat-") {
 		t.Fatalf("article URL = %q", item.ArticleURL)
 	}
 	if item.PublishedAt.Format(time.RFC3339) != "2026-11-10T10:29:52Z" {
@@ -54,7 +54,7 @@ func TestParseAtomNewsAndSanitizeHTML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item := buildNewsItem(config.NewsSourceConfig{Key: "scs", Name: "SCS Software"}, entries[0], "https://blog.yean.team")
+	item := buildNewsItem(config.NewsSourceConfig{Key: "scs", Name: "SCS Software"}, entries[0], "https://news.example.com")
 	if item.Author != "Alex" || item.Image != "https://blogger.googleusercontent.com/cover.jpg" {
 		t.Fatalf("unexpected item: %+v", item)
 	}
@@ -97,7 +97,7 @@ func TestNewsServiceFetchesRSSAndCaches(t *testing.T) {
 	}))
 	defer server.Close()
 	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, config.NewsConfig{
-		BlogBaseURL: "https://blog.yean.team",
+		BlogBaseURL: "https://news.example.com",
 		Sources:     []config.NewsSourceConfig{{Key: "truckersmp", Name: "TruckersMP", URL: server.URL + "/feed"}},
 	})
 	items, err := service.List(context.Background(), "truckersmp", 10)
@@ -112,6 +112,52 @@ func TestNewsServiceFetchesRSSAndCaches(t *testing.T) {
 	}
 	if feedCalls != 1 {
 		t.Fatalf("feed calls = %d, want cached 1", feedCalls)
+	}
+}
+
+func TestNewsServiceDisablesBlogIntegrationWithoutBaseURL(t *testing.T) {
+	dispatchCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/feed":
+			_, _ = w.Write([]byte(`<rss><channel><item><title>SCS News</title><link>https://blog.scssoft.com/news</link><guid>news</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate></item></channel></rss>`))
+		case "/repos/owner/blog/dispatches":
+			dispatchCalls++
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	cache := newsMemoryCache{}
+	service := NewNewsService(external.New(time.Second, 0, 0, 1000), cache, config.NewsConfig{
+		GitHubRepository: "owner/blog", GitHubToken: "test-token",
+		Sources: []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
+	})
+	service.githubAPIBaseURL = server.URL
+	items, err := service.List(context.Background(), "scs", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ArticleURL != "" || items[0].ShareURL != "" {
+		t.Fatalf("blog integration is enabled without a base URL: %+v", items)
+	}
+	if dispatchCalls != 0 {
+		t.Fatalf("dispatch calls = %d, want 0", dispatchCalls)
+	}
+
+	items[0].ArticleURL = "https://stale.example.com/article"
+	items[0].ShareURL = "https://stale.example.com/share.png"
+	if err := cache.SetJSON(context.Background(), "news:scs", items, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	items, err = service.List(context.Background(), "scs", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items[0].ArticleURL != "" || items[0].ShareURL != "" {
+		t.Fatalf("cached blog URLs were not cleared: %+v", items[0])
 	}
 }
 
@@ -158,7 +204,7 @@ func TestNewsServiceDispatchesOnlyNewItemsAndRetries(t *testing.T) {
 
 	cache := newsMemoryCache{}
 	service := NewNewsService(external.New(time.Second, 0, 0, 1000), cache, config.NewsConfig{
-		BlogBaseURL: "https://blog.yean.team", CacheTTL: config.Duration{Duration: time.Hour},
+		BlogBaseURL: "https://news.example.com", CacheTTL: config.Duration{Duration: time.Hour},
 		GitHubRepository: "owner/blog", GitHubToken: "test-token",
 		Sources: []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
 	})

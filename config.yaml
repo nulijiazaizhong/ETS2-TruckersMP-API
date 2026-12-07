@@ -78,7 +78,7 @@ baidu:
   app_id: ""
   key: ""
 news:
-  blog_base_url: https://blog.yean.team
+  blog_base_url: ""
   cache_ttl: 10m
   github_repository: nulijiazaizhong/Astro_Momo
   github_token: ""

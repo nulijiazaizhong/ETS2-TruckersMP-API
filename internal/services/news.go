@@ -44,16 +44,15 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 	if ttl <= 0 {
 		ttl = 10 * time.Minute
 	}
-	blogBaseURL := strings.TrimRight(cfg.BlogBaseURL, "/")
-	if blogBaseURL == "" {
-		blogBaseURL = "https://blog.yean.team"
-	}
+	blogBaseURL := strings.TrimRight(strings.TrimSpace(cfg.BlogBaseURL), "/")
 	githubRepository := strings.TrimSpace(cfg.GitHubRepository)
 	if githubRepository == "" {
 		githubRepository = "nulijiazaizhong/Astro_Momo"
 	}
 	githubToken := strings.TrimSpace(cfg.GitHubToken)
-	if githubToken == "" {
+	if blogBaseURL == "" {
+		slog.Info("news blog integration disabled: NEWS_BLOG_BASE_URL is empty")
+	} else if githubToken == "" {
 		slog.Warn("news repository dispatch disabled: NEWS_GITHUB_TOKEN is empty")
 	}
 	return &NewsService{
@@ -107,6 +106,9 @@ func (s *NewsService) List(ctx context.Context, sourceKey string, limit int) ([]
 		}
 		items = append(items, result.items...)
 	}
+	for i := range items {
+		items[i].ArticleURL, items[i].ShareURL = newsBlogURLs(s.blogBaseURL, items[i].Slug)
+	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].PublishedAt.After(items[j].PublishedAt) })
 	if limit > 0 && len(items) > limit {
 		items = items[:limit]
@@ -138,7 +140,7 @@ func (s *NewsService) cachedSource(ctx context.Context, source config.NewsSource
 }
 
 func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, items []models.NewsItem) {
-	if s.githubToken == "" {
+	if s.blogBaseURL == "" || s.githubToken == "" {
 		return
 	}
 	s.dispatchMu.Lock()
@@ -357,12 +359,20 @@ func buildNewsItem(source config.NewsSourceConfig, entry feedEntry, blogBaseURL 
 	if categories == nil {
 		categories = []string{}
 	}
+	articleURL, shareURL := newsBlogURLs(blogBaseURL, slug)
 	return models.NewsItem{
 		ID: source.Key + ":" + shortHash, Slug: slug, Source: source.Key, SourceName: source.Name,
 		Title: entry.Title, Description: description, Content: content, Image: image, Link: entry.Link,
-		ArticleURL: blogBaseURL + "/blog/" + slug + "/", ShareURL: blogBaseURL + "/share/" + slug + ".png",
+		ArticleURL: articleURL, ShareURL: shareURL,
 		PublishedAt: entry.PublishedAt, Author: entry.Author, Categories: categories,
 	}
+}
+
+func newsBlogURLs(blogBaseURL, slug string) (string, string) {
+	if blogBaseURL == "" {
+		return "", ""
+	}
+	return blogBaseURL + "/blog/" + slug + "/", blogBaseURL + "/share/" + slug + ".png"
 }
 
 func slugify(value string) string {
