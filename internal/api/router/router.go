@@ -15,6 +15,8 @@ type Dependencies struct {
 	Translation      *services.TranslationService
 	News             *services.NewsService
 	Health           *handlers.HealthHandler
+	Stats            *handlers.StatsHandler
+	StatsMiddleware  gin.HandlerFunc
 	APIKey           string
 	RateLimitEnabled bool
 	RateLimitRPM     int
@@ -24,10 +26,17 @@ type Dependencies struct {
 func New(deps Dependencies) *gin.Engine {
 	router := gin.New()
 	router.Use(middleware.RequestID(), middleware.Logger(), middleware.Recovery(), middleware.CORS())
+	if deps.StatsMiddleware != nil {
+		router.Use(deps.StatsMiddleware)
+	}
 	router.GET("/health", deps.Health.Health)
 	router.GET("/ready", deps.Health.Ready)
 	router.StaticFile("/docs", "docs/index.html")
 	router.StaticFile("/docs/openapi.yaml", "docs/openapi.yaml")
+	router.GET("/", deps.Stats.Page)
+	router.GET("/stats/summary", deps.Stats.Summary)
+	router.GET("/stats/trend", deps.Stats.Trend)
+	router.GET("/stats/recent", deps.Stats.Recent)
 
 	player := handlers.NewPlayerHandler(deps.Player)
 	vtc := handlers.NewVTCHandler(deps.VTC)
