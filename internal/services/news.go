@@ -1,9 +1,11 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	stdhtml "html"
@@ -268,7 +270,99 @@ type atomDocument struct {
 	} `xml:"entry"`
 }
 
+func parseJSONFeed(data []byte) (entries []feedEntry, ok bool, err error) {
+	trimmed := bytes.TrimLeft(data, " \t\r\n")
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil, false, nil
+	}
+	var document struct {
+		Feed struct {
+			Entry []struct {
+				ID struct {
+					Text string `json:"$t"`
+				} `json:"id"`
+				Published struct {
+					Text string `json:"$t"`
+				} `json:"published"`
+				Updated struct {
+					Text string `json:"$t"`
+				} `json:"updated"`
+				Title struct {
+					Text string `json:"$t"`
+				} `json:"title"`
+				Content struct {
+					Type string `json:"type"`
+					Text string `json:"$t"`
+				} `json:"content"`
+				Summary *struct {
+					Text string `json:"$t"`
+				} `json:"summary"`
+				Links []struct {
+					Rel  string `json:"rel"`
+					Href string `json:"href"`
+				} `json:"link"`
+				Author []struct {
+					Name struct {
+						Text string `json:"$t"`
+					} `json:"name"`
+				} `json:"author"`
+				Categories []struct {
+					Term string `json:"term"`
+				} `json:"category"`
+				MediaThumbnail *struct {
+					URL string `json:"url"`
+				} `json:"media$thumbnail"`
+			} `json:"entry"`
+		} `json:"feed"`
+	}
+	if err := json.Unmarshal(data, &document); err != nil {
+		return nil, true, fmt.Errorf("parse JSON feed: %w", err)
+	}
+	for _, entry := range document.Feed.Entry {
+		link := ""
+		for _, candidate := range entry.Links {
+			if candidate.Rel == "" || candidate.Rel == "alternate" {
+				link = strings.TrimSpace(candidate.Href)
+				break
+			}
+		}
+		published := entry.Published.Text
+		if published == "" {
+			published = entry.Updated.Text
+		}
+		summary := ""
+		if entry.Summary != nil {
+			summary = entry.Summary.Text
+		}
+		content := entry.Content.Text
+		if content == "" {
+			content = summary
+		}
+		image := ""
+		if entry.MediaThumbnail != nil {
+			image = strings.TrimSpace(entry.MediaThumbnail.URL)
+		}
+		author := ""
+		if len(entry.Author) > 0 {
+			author = entry.Author[0].Name.Text
+		}
+		categories := make([]string, 0, len(entry.Categories))
+		for _, category := range entry.Categories {
+			categories = append(categories, category.Term)
+		}
+		entries = append(entries, feedEntry{
+			ID: strings.TrimSpace(entry.ID.Text), Title: plainInline(entry.Title.Text), Link: link,
+			Description: summary, Content: content, Image: image,
+			PublishedAt: parseFeedTime(published), Author: plainInline(author), Categories: cleanStrings(categories),
+		})
+	}
+	return entries, true, nil
+}
+
 func parseFeed(data []byte) ([]feedEntry, error) {
+	if entries, ok, err := parseJSONFeed(data); ok || err != nil {
+		return entries, err
+	}
 	var rss rssDocument
 	if err := xml.Unmarshal(data, &rss); err == nil && len(rss.Items) > 0 {
 		entries := make([]feedEntry, 0, len(rss.Items))

@@ -85,7 +85,7 @@ news:
   sources:
     - key: scs
       name: SCS Software
-      url: https://feeds.feedburner.com/ScsSoftwaresBlog
+      url: https://www.blogger.com/feeds/6312211309223803137/posts/default?alt=json&max-results=50
     - key: truckersmp
       name: TruckersMP
       url: https://truckersmp.com/blog/rss
