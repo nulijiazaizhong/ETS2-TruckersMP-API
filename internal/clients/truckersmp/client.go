@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
@@ -23,8 +24,16 @@ func New(baseURL string, httpClient *external.Client) *Client {
 }
 
 func (c *Client) Player(ctx context.Context, id int) (Player, error) {
+	return c.player(ctx, strconv.Itoa(id))
+}
+
+func (c *Client) PlayerBySteamID(ctx context.Context, steamID string) (Player, error) {
+	return c.player(ctx, steamID)
+}
+
+func (c *Client) player(ctx context.Context, id string) (Player, error) {
 	var result envelope[Player]
-	err := c.http.GetJSON(ctx, fmt.Sprintf("%s/v2/player/%d", c.baseURL, id), nil, &result)
+	err := c.http.GetJSON(ctx, fmt.Sprintf("%s/v2/player/%s", c.baseURL, id), nil, &result)
 	if isStatus(err, http.StatusNotFound) || strings.Contains(errorText(err), "Unable to find player") {
 		return Player{}, ErrPlayerNotFound
 	}

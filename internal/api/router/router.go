@@ -40,6 +40,7 @@ func New(deps Dependencies) *gin.Engine {
 	v1.Use(middleware.RateLimit(deps.RateLimitEnabled, deps.RateLimitRPM, deps.RateLimitBurst), middleware.Auth(deps.APIKey))
 	{
 		v1.GET("/player/info", player.Info)
+		v1.GET("/player/banList", player.Bans)
 		v1.GET("/player/mileage", player.Mileage)
 		v1.GET("/statistics/mileageRankingList", player.Rankings)
 		v1.GET("/server/list", query.Servers)

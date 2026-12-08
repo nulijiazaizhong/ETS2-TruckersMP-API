@@ -86,6 +86,32 @@ func (s *PlayerService) Info(ctx context.Context, tmpID int) (*models.Player, er
 	return value.(*models.Player), nil
 }
 
+func (s *PlayerService) InfoBySteamID(ctx context.Context, steamID string) (*models.Player, error) {
+	source, err := s.tmp.PlayerBySteamID(ctx, steamID)
+	if errors.Is(err, truckersmp.ErrPlayerNotFound) {
+		return nil, NewError(http.StatusOK, 10001, "玩家不存在", err)
+	}
+	if err != nil {
+		return nil, NewError(http.StatusOK, 500, "查询玩家信息失败", err)
+	}
+	return s.Info(ctx, source.ID)
+}
+
+func (s *PlayerService) Bans(ctx context.Context, tmpID int) ([]models.PlayerBan, error) {
+	source, err := s.tmp.Bans(ctx, tmpID)
+	if err != nil {
+		return nil, NewError(http.StatusOK, 500, "查询玩家封禁列表失败", err)
+	}
+	items := make([]models.PlayerBan, 0, len(source))
+	for _, ban := range source {
+		items = append(items, models.PlayerBan{
+			Expiration: timestamp(ban.Expiration), TimeAdded: timestamp(ban.TimeAdded), Reason: ban.Reason,
+			Active: ban.Active, AdminName: ban.AdminName, AdminID: ban.AdminID,
+		})
+	}
+	return items, nil
+}
+
 func (s *PlayerService) sync(ctx context.Context, tmpID int) (*models.Player, error) {
 	source, err := s.tmp.Player(ctx, tmpID)
 	if errors.Is(err, truckersmp.ErrPlayerNotFound) {

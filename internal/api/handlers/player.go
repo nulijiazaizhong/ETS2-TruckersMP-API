@@ -2,9 +2,10 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
-	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/services"
 )
 
 type PlayerHandler struct{ service *services.PlayerService }
@@ -14,6 +15,24 @@ func NewPlayerHandler(service *services.PlayerService) *PlayerHandler {
 }
 
 func (h *PlayerHandler) Info(c *gin.Context) {
+	steamID := strings.TrimSpace(c.Query("steamId"))
+	if steamID != "" {
+		if c.Query("tmpId") != "" {
+			CreatedError(c, http.StatusBadRequest, 400, "tmpId 和 steamId 只能填写一个")
+			return
+		}
+		if len(steamID) != 17 || steamID[0] != '7' || strings.Trim(steamID, "0123456789") != "" {
+			CreatedError(c, http.StatusBadRequest, 400, "steamId 必须是有效的 SteamID64")
+			return
+		}
+		item, err := h.service.InfoBySteamID(c.Request.Context(), steamID)
+		if err != nil {
+			Fail(c, err)
+			return
+		}
+		OK(c, item)
+		return
+	}
 	id, ok := requiredInt(c, "tmpId")
 	if !ok {
 		return
@@ -24,6 +43,19 @@ func (h *PlayerHandler) Info(c *gin.Context) {
 		return
 	}
 	OK(c, item)
+}
+
+func (h *PlayerHandler) Bans(c *gin.Context) {
+	id, ok := requiredInt(c, "tmpId")
+	if !ok {
+		return
+	}
+	items, err := h.service.Bans(c.Request.Context(), id)
+	if err != nil {
+		Fail(c, err)
+		return
+	}
+	OK(c, items)
 }
 
 func (h *PlayerHandler) Mileage(c *gin.Context) {

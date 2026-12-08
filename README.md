@@ -67,7 +67,8 @@ curl --get --data-urlencode "text=Dangerous driving" \
 
 | 方法与路径 | 功能 |
 | --- | --- |
-| `GET /player/info?tmpId=` | 玩家信息，30 分钟数据库新鲜度 + Redis 缓存 |
+| `GET /player/info?tmpId=` / `GET /player/info?steamId=` | 按 TMP ID 或 SteamID64 查询玩家信息，30 分钟数据库新鲜度 + Redis 缓存 |
+| `GET /player/banList?tmpId=` | 玩家公开封禁列表 |
 | `GET /player/mileage?tmpIdList=1,2` | 批量里程 |
 | `GET /statistics/mileageRankingList?rankingType=1` | 总里程/今日里程排行 |
 | `GET /server/list` | 服务器与近 24 小时人数历史 |

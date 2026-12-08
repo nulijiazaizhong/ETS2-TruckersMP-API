@@ -96,6 +96,9 @@ type Ban struct {
 	Expiration *Timestamp `json:"expiration"`
 	TimeAdded  *Timestamp `json:"timeAdded"`
 	Reason     string     `json:"reason"`
+	Active     bool       `json:"active"`
+	AdminName  string     `json:"adminName"`
+	AdminID    int        `json:"adminID"`
 }
 
 type Server struct {

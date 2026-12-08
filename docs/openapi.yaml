@@ -89,11 +89,40 @@ paths:
     get:
       tags: [Player]
       summary: 查询玩家详情
-      description: 优先读取缓存和数据库，数据超过 30 分钟时重新同步；上游失败时允许返回已有旧数据。
+      description: tmpId 和 steamId 二选一。优先读取缓存和数据库，数据超过 30 分钟时重新同步；上游失败时允许返回已有旧数据。
       operationId: getPlayerInfo
-      parameters: [{$ref: "#/components/parameters/TmpID"}]
+      parameters:
+        - name: tmpId
+          in: query
+          description: TruckersMP 玩家 ID；与 steamId 二选一。
+          schema: {type: integer, minimum: 1, example: 5468604}
+        - name: steamId
+          in: query
+          description: 17 位 SteamID64；与 tmpId 二选一。
+          schema: {type: string, pattern: '^7[0-9]{16}$', example: "76561198403791369"}
       responses:
         "200": {$ref: "#/components/responses/PlayerSuccess"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+  /api/v1/player/banList:
+    get:
+      tags: [Player]
+      summary: 查询玩家公开封禁列表
+      description: 玩家隐藏封禁记录时可能返回空数组；历史封禁次数和当前状态请同时查询玩家详情。
+      operationId: getPlayerBans
+      parameters: [{$ref: "#/components/parameters/TmpID"}]
+      responses:
+        "200":
+          description: 公开封禁记录数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/Response"}
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: "#/components/schemas/PlayerBan"}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
@@ -573,6 +602,15 @@ components:
         sponsorLevelColor: {type: string}
         sponsorHide: {type: boolean}
         vtcHistory: {type: array, items: {$ref: "#/components/schemas/VTCHistory"}}
+    PlayerBan:
+      type: object
+      properties:
+        expiration: {$ref: "#/components/schemas/NullableDateTime"}
+        timeAdded: {$ref: "#/components/schemas/NullableDateTime"}
+        reason: {type: string}
+        active: {type: boolean}
+        adminName: {type: string}
+        adminID: {type: integer}
     VTCHistory:
       type: object
       properties:

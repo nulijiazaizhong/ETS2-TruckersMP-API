@@ -35,6 +35,15 @@ type Player struct {
 	UpdateTime              time.Time    `json:"-"`
 }
 
+type PlayerBan struct {
+	Expiration *time.Time `json:"expiration"`
+	TimeAdded  *time.Time `json:"timeAdded"`
+	Reason     string     `json:"reason"`
+	Active     bool       `json:"active"`
+	AdminName  string     `json:"adminName"`
+	AdminID    int        `json:"adminID"`
+}
+
 type VTCHistory struct {
 	VTCID    int        `json:"vtcId"`
 	VTCName  string     `json:"vtcName"`
