@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -72,10 +73,10 @@ func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string) (string
 	if len(data) >= 32<<20 {
 		return "", fmt.Errorf("image exceeds 32 MiB")
 	}
-	contentType := http.DetectContentType(data)
+	contentType := newsImageContentType(data)
 	extensions := map[string]string{
 		"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
-		"image/webp": ".webp", "image/bmp": ".bmp",
+		"image/webp": ".webp", "image/bmp": ".bmp", "image/avif": ".avif",
 	}
 	extension, ok := extensions[contentType]
 	if !ok {
@@ -114,6 +115,28 @@ func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string) (string
 		return "", err
 	}
 	return s.publicBaseURL + "/" + key, nil
+}
+
+func newsImageContentType(data []byte) string {
+	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+		boxSize := int(binary.BigEndian.Uint32(data[:4]))
+		if boxSize == 0 {
+			boxSize = len(data)
+		}
+		if boxSize >= 12 && boxSize <= len(data) {
+			majorBrand := string(data[8:12])
+			if majorBrand == "avif" || majorBrand == "avis" {
+				return "image/avif"
+			}
+			for offset := 16; offset+4 <= boxSize; offset += 4 {
+				brand := string(data[offset : offset+4])
+				if brand == "avif" || brand == "avis" {
+					return "image/avif"
+				}
+			}
+		}
+	}
+	return http.DetectContentType(data)
 }
 
 func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem) error {

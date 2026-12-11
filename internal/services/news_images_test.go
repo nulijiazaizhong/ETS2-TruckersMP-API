@@ -18,9 +18,10 @@ import (
 )
 
 type recordingNewsImageUploader struct {
-	mu    sync.Mutex
-	paths []string
-	fail  bool
+	mu           sync.Mutex
+	paths        []string
+	contentTypes []string
+	fail         bool
 }
 
 func (u *recordingNewsImageUploader) PutObject(_ context.Context, input *s3.PutObjectInput, _ ...func(*s3.Options)) (*s3.PutObjectOutput, error) {
@@ -33,6 +34,9 @@ func (u *recordingNewsImageUploader) PutObject(_ context.Context, input *s3.PutO
 	}
 	u.mu.Lock()
 	u.paths = append(u.paths, file.Name())
+	if input.ContentType != nil {
+		u.contentTypes = append(u.contentTypes, *input.ContentType)
+	}
 	fail := u.fail
 	u.mu.Unlock()
 	if fail {
@@ -45,6 +49,12 @@ func (u *recordingNewsImageUploader) temporaryPaths() []string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return append([]string(nil), u.paths...)
+}
+
+func (u *recordingNewsImageUploader) uploadedContentTypes() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]string(nil), u.contentTypes...)
 }
 
 func TestR2NewsImageStoreSelectsPublicURLAndFolder(t *testing.T) {
@@ -68,17 +78,20 @@ func TestR2NewsImageStoreSelectsPublicURLAndFolder(t *testing.T) {
 func TestNewsServiceMirrorsAllImagesAndRemovesTemporaryFiles(t *testing.T) {
 	jpeg := []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01cover")
 	png := []byte("\x89PNG\r\n\x1a\ninline")
+	avif := []byte("\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00mif1avif")
 	feedCalls := 0
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/feed":
 			feedCalls++
-			_, _ = w.Write([]byte(`<rss><channel><item><title>R2 News</title><link>https://truckersmp.com/blog/r2</link><guid>r2</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><enclosure url="` + server.URL + `/cover.jpg"/><description><![CDATA[<p>Summary</p><img src="` + server.URL + `/inline.png"><img src="` + server.URL + `/inline.png">]]></description></item></channel></rss>`))
+			_, _ = w.Write([]byte(`<rss><channel><item><title>R2 News</title><link>https://truckersmp.com/blog/r2</link><guid>r2</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><enclosure url="` + server.URL + `/cover.jpg"/><description><![CDATA[<p>Summary</p><img src="` + server.URL + `/inline.png"><img src="` + server.URL + `/inline.png"><img src="` + server.URL + `/hero.avif">]]></description></item></channel></rss>`))
 		case "/cover.jpg":
 			_, _ = w.Write(jpeg)
 		case "/inline.png":
 			_, _ = w.Write(png)
+		case "/hero.avif":
+			_, _ = w.Write(avif)
 		default:
 			http.NotFound(w, r)
 		}
@@ -102,14 +115,17 @@ func TestNewsServiceMirrorsAllImagesAndRemovesTemporaryFiles(t *testing.T) {
 	if len(items) != 1 || !strings.HasPrefix(items[0].Image, "https://cdn.example.com/astro-momo/news/") || !strings.HasSuffix(items[0].Image, ".jpg") {
 		t.Fatalf("unexpected cover: %+v", items)
 	}
-	if strings.Contains(items[0].Content, server.URL) || strings.Count(items[0].Content, "https://cdn.example.com/astro-momo/news/") != 2 || !strings.Contains(items[0].Content, ".png") {
+	if strings.Contains(items[0].Content, server.URL) || strings.Count(items[0].Content, "https://cdn.example.com/astro-momo/news/") != 3 || !strings.Contains(items[0].Content, ".png") || !strings.Contains(items[0].Content, ".avif") {
 		t.Fatalf("content images were not mirrored: %s", items[0].Content)
+	}
+	if !strings.Contains(strings.Join(uploader.uploadedContentTypes(), ","), "image/avif") {
+		t.Fatalf("AVIF content type was not uploaded: %v", uploader.uploadedContentTypes())
 	}
 	if items[0].Link != "https://truckersmp.com/blog/r2" {
 		t.Fatalf("original article link changed: %s", items[0].Link)
 	}
-	if paths := uploader.temporaryPaths(); len(paths) != 2 {
-		t.Fatalf("upload calls = %d, want 2 unique images", len(paths))
+	if paths := uploader.temporaryPaths(); len(paths) != 3 {
+		t.Fatalf("upload calls = %d, want 3 unique images", len(paths))
 	} else {
 		for _, path := range paths {
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -121,7 +137,7 @@ func TestNewsServiceMirrorsAllImagesAndRemovesTemporaryFiles(t *testing.T) {
 	if _, err := service.List(context.Background(), "truckersmp", 10); err != nil {
 		t.Fatal(err)
 	}
-	if feedCalls != 1 || len(uploader.temporaryPaths()) != 2 {
+	if feedCalls != 1 || len(uploader.temporaryPaths()) != 3 {
 		t.Fatalf("cached response downloaded images again: feed=%d uploads=%d", feedCalls, len(uploader.temporaryPaths()))
 	}
 }
