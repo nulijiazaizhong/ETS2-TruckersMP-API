@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/handlers"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/middleware"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/api/router"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/cache"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
@@ -81,9 +82,12 @@ func run() error {
 		return err
 	}
 	syncService := services.NewSyncService(repo, tmp, mapClient, steam, gameVersions)
+	statsCollector := middleware.NewStatsCollector(repo)
+	defer statsCollector.Stop()
 
 	handler := router.New(router.Dependencies{Player: player, VTC: vtc, Query: query, Events: events, Translation: translation, News: news,
-		Health: handlers.NewHealthHandler(repo, cacheStore), APIKey: cfg.Security.APIKey,
+		Health: handlers.NewHealthHandler(repo, cacheStore), Stats: handlers.NewStatsHandler(repo, cfg.Security.APIKey),
+		StatsMiddleware: middleware.Stats(statsCollector), APIKey: cfg.Security.APIKey,
 		RateLimitEnabled: cfg.RateLimit.Enabled, RateLimitRPM: cfg.RateLimit.RequestsPerMinute, RateLimitBurst: cfg.RateLimit.Burst})
 	server := &http.Server{Addr: fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port), Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
