@@ -73,7 +73,10 @@ func run() error {
 	ai := external.NewAIClient(httpClient, cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Model, cfg.AI.Prompt)
 	baidu := external.NewBaiduClient(httpClient, cfg.Baidu.AppID, cfg.Baidu.Key)
 	translation := services.NewTranslationService(cacheStore, ai, baidu, cfg.Cache.TranslationTTL.Duration)
-	news := services.NewNewsService(httpClient, cacheStore, cfg.News)
+	news := services.NewNewsService(httpClient, cacheStore, repo, cfg.News.SyncInterval.Duration, cfg.News)
+if cfg.News.SyncInterval.Duration > 0 {
+	news.StartSyncLoop(ctx, cfg.News.SyncInterval.Duration, 5*time.Second)
+}
 	player := services.NewPlayerService(repo, cacheStore, tmp, translation, cfg.Cache.PlayerTTL.Duration)
 	vtc := services.NewVTCService(repo, cacheStore, tmp, cfg.Cache.VTCTTL.Duration, cfg.Cache.MemberTTL.Duration)
 	events := services.NewEventService(cacheStore, tmp, cfg.Cache.EventTTL.Duration)

@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -45,9 +44,18 @@ type NewsService struct {
 	dispatchMu         sync.Mutex
 	mirrorInFlight     map[string]bool
 	mirrorMu           sync.Mutex
+	repo               newsStore
+	syncInterval       time.Duration
 }
 
-func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.NewsConfig) *NewsService {
+// newsStore 是资讯持久化所需的存储接口，由 repositories.Repository 实现。
+type newsStore interface {
+	NewsList(ctx context.Context, source string, limit int) ([]models.NewsItem, error)
+	NewsIDs(ctx context.Context) (map[string]bool, error)
+	SaveNewsArticle(ctx context.Context, item models.NewsItem) error
+}
+
+func NewNewsService(client *external.Client, cacheStore newsCache, store newsStore, syncInterval time.Duration, cfg config.NewsConfig) *NewsService {
 	ttl := cfg.CacheTTL.Duration
 	if ttl <= 0 {
 		ttl = 10 * time.Minute
@@ -69,6 +77,7 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 		githubAPIBaseURL: "https://api.github.com", cachePrefix: "news:",
 		feedTimeout: 20 * time.Second, imageMirrorTimeout: 90 * time.Second,
 		mirrorInFlight: make(map[string]bool),
+		repo: store, syncInterval: syncInterval,
 	}
 	if cfg.R2.MirrorTimeout.Duration > 0 {
 		service.imageMirrorTimeout = cfg.R2.MirrorTimeout.Duration
@@ -92,156 +101,32 @@ func (s *NewsService) Sources() []string {
 }
 
 func (s *NewsService) List(ctx context.Context, sourceKey string, limit int) ([]models.NewsItem, error) {
-	type result struct {
-		source config.NewsSourceConfig
-		items  []models.NewsItem
-		err    error
+	if s.repo == nil {
+		return nil, NewError(http.StatusInternalServerError, 500, "资讯存储未初始化", nil)
 	}
-	selected := make([]config.NewsSourceConfig, 0, len(s.sources))
-	for _, source := range s.sources {
-		if sourceKey == "" || source.Key == sourceKey {
-			selected = append(selected, source)
-		}
-	}
-	results := make(chan result, len(selected))
-	var wait sync.WaitGroup
-	for _, source := range selected {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			items, err := s.cachedSource(ctx, source)
-			results <- result{source: source, items: items, err: err}
-		}()
-	}
-	wait.Wait()
-	close(results)
-
-	items := make([]models.NewsItem, 0)
-	for result := range results {
-		if result.err != nil {
-			if sourceKey != "" {
-				return nil, NewError(http.StatusBadGateway, 500, "获取 "+result.source.Name+" 资讯失败", result.err)
-			}
-			slog.WarnContext(ctx, "fetch news source failed", "source", result.source.Key, "error", result.err)
-			continue
-		}
-		items = append(items, result.items...)
+	items, err := s.repo.NewsList(ctx, sourceKey, limit)
+	if err != nil {
+		return nil, NewError(http.StatusInternalServerError, 500, "查询资讯失败", err)
 	}
 	for i := range items {
-		items[i].ArticleURL, items[i].ShareURL = newsBlogURLs(s.blogBaseURL, items[i].Slug)
-	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i].PublishedAt.After(items[j].PublishedAt) })
-	if limit > 0 && len(items) > limit {
-		items = items[:limit]
+		if items[i].ArticleURL == "" && items[i].ShareURL == "" {
+			items[i].ArticleURL, items[i].ShareURL = newsBlogURLs(s.blogBaseURL, items[i].Slug)
+		}
 	}
 	return items, nil
 }
 
-func (s *NewsService) cachedSource(ctx context.Context, source config.NewsSourceConfig) ([]models.NewsItem, error) {
-	cacheKey := s.cachePrefix + source.Key
-	var items []models.NewsItem
-	hit, err := s.cache.GetJSON(ctx, cacheKey, &items)
-	if err != nil {
-		return nil, err
-	}
-	if hit {
-		return items, nil
-	}
-	feedCtx, feedCancel := context.WithTimeout(ctx, s.feedTimeout)
-	items, err = s.fetchSource(feedCtx, source)
-	feedCancel()
-	if err != nil {
-		return nil, err
-	}
-	// 先以原始图片 URL 立即写入缓存并返回，保证接口不被图片镜像拖慢。
-	if err := s.cache.SetJSON(ctx, cacheKey, items, s.ttl); err != nil {
-		return nil, err
-	}
-	s.dispatchNewItems(ctx, source.Key, items)
-	// 图片镜像异步在后台进行；完成后用镜像结果原子替换缓存，
-	// 后续请求即可命中带 R2/CDN 图片的缓存。镜像失败不影响本次返回。
-	s.mirrorInBackground(source.Key, cacheKey, items)
-	return items, nil
-}
-
-// mirrorInBackground 在独立后台任务中镜像资讯图片。同一 source 同时只跑一个镜像任务，
-// 避免重复下载。镜像完成后用镜像结果替换缓存；
-// 若替换失败（如 Redis 异常）保留原始 URL 缓存，不影响可用性。
-func (s *NewsService) mirrorInBackground(sourceKey, cacheKey string, seed []models.NewsItem) {
-	if s.images == nil {
+// dispatchNewItems 对数据库中不存在的新文章发送 GitHub repository_dispatch，
+// 通知 Astro_Momo 自动建文。新旧判断以 news_article 表为准。
+func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, newIDs []string) {
+	if s.blogBaseURL == "" || s.githubToken == "" || s.repo == nil {
 		return
-	}
-	s.mirrorMu.Lock()
-	if s.mirrorInFlight[sourceKey] {
-		s.mirrorMu.Unlock()
-		return
-	}
-	s.mirrorInFlight[sourceKey] = true
-	s.mirrorMu.Unlock()
-
-	go func() {
-		defer func() {
-			s.mirrorMu.Lock()
-			delete(s.mirrorInFlight, sourceKey)
-			s.mirrorMu.Unlock()
-		}()
-		ctx, cancel := context.WithTimeout(context.Background(), s.imageMirrorTimeout)
-		defer cancel()
-		items := cloneNewsItems(seed)
-		s.mirrorImages(ctx, items)
-		if err := s.cache.SetJSON(context.Background(), cacheKey, items, s.ttl); err != nil {
-			slog.WarnContext(ctx, "update mirrored news cache failed, keeping original URLs",
-				"source", sourceKey, "error", err)
-		}
-	}()
-}
-
-// cloneNewsItems 深拷贝一份资讯条目，避免后台镜像修改调用方仍持有的切片。
-func cloneNewsItems(items []models.NewsItem) []models.NewsItem {
-	if items == nil {
-		return nil
-	}
-	clone := make([]models.NewsItem, len(items))
-	for i, item := range items {
-		clone[i] = item
-		if item.Categories != nil {
-			clone[i].Categories = append([]string(nil), item.Categories...)
-		}
-	}
-	return clone
-}
-
-func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, items []models.NewsItem) {
-	if s.blogBaseURL == "" || s.githubToken == "" {
-		return
-	}
-	s.dispatchMu.Lock()
-	defer s.dispatchMu.Unlock()
-
-	stateKey := s.cachePrefix + "dispatched:" + sourceKey
-	currentIDs := make([]string, 0, len(items))
-	for _, item := range items {
-		currentIDs = append(currentIDs, item.ID)
-	}
-	var knownIDs []string
-	_, err := s.cache.GetJSON(ctx, stateKey, &knownIDs)
-	if err != nil {
-		slog.WarnContext(ctx, "load news dispatch state failed", "source", sourceKey, "error", err)
-		return
-	}
-	known := make(map[string]bool, len(knownIDs))
-	for _, id := range knownIDs {
-		known[id] = true
-	}
-	newIDs := make([]string, 0)
-	for _, id := range currentIDs {
-		if !known[id] {
-			newIDs = append(newIDs, id)
-		}
 	}
 	if len(newIDs) == 0 {
 		return
 	}
+	s.dispatchMu.Lock()
+	defer s.dispatchMu.Unlock()
 
 	repository := strings.Split(s.githubRepository, "/")
 	if len(repository) != 2 || repository[0] == "" || repository[1] == "" {
@@ -262,11 +147,102 @@ func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, it
 		slog.WarnContext(ctx, "news repository dispatch failed", "source", sourceKey, "repository", s.githubRepository, "new_items", len(newIDs), "error", err)
 		return
 	}
-	if err := s.cache.SetJSON(ctx, stateKey, currentIDs, 0); err != nil {
-		slog.WarnContext(ctx, "save news dispatch state failed", "source", sourceKey, "error", err)
+	slog.InfoContext(ctx, "news repository dispatch sent", "source", sourceKey, "repository", s.githubRepository, "new_items", len(newIDs))
+}
+
+// Sync 拉取所有配置的资讯源：镜像图片到 R2、写入数据库，并对新文章触发博客建文。
+// 由后台定时任务调用，不在请求路径上执行。
+func (s *NewsService) Sync(ctx context.Context) error {
+	if s.repo == nil {
+		return fmt.Errorf("news store is not configured")
+	}
+	var firstErr error
+	for _, source := range s.sources {
+		if err := s.syncSource(ctx, source); err != nil {
+			slog.WarnContext(ctx, "news source sync failed", "source", source.Key, "error", err)
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
+}
+
+func (s *NewsService) syncSource(ctx context.Context, source config.NewsSourceConfig) error {
+	fetchCtx, cancel := context.WithTimeout(ctx, s.feedTimeout)
+	items, err := s.fetchSource(fetchCtx, source)
+	cancel()
+	if err != nil {
+		return err
+	}
+	known, err := s.repo.NewsIDs(ctx)
+	if err != nil {
+		return fmt.Errorf("load existing news ids: %w", err)
+	}
+	var fresh []models.NewsItem
+	for i := range items {
+		item := items[i]
+		if known[item.ID] {
+			continue
+		}
+		if s.images != nil {
+			one := []models.NewsItem{item}
+			s.mirrorImages(ctx, one)
+			item = one[0]
+		}
+		if item.ArticleURL == "" && item.ShareURL == "" {
+			item.ArticleURL, item.ShareURL = newsBlogURLs(s.blogBaseURL, item.Slug)
+		}
+		if err := s.repo.SaveNewsArticle(ctx, item); err != nil {
+			slog.WarnContext(ctx, "save news article failed", "source", source.Key, "id", item.ID, "error", err)
+			continue
+		}
+		fresh = append(fresh, item)
+	}
+	if len(fresh) == 0 {
+		slog.DebugContext(ctx, "news source up to date", "source", source.Key)
+		return nil
+	}
+	slog.InfoContext(ctx, "news articles synced", "source", source.Key, "new", len(fresh))
+	freshIDs := make([]string, 0, len(fresh))
+	for _, item := range fresh {
+		freshIDs = append(freshIDs, item.ID)
+	}
+	s.dispatchNewItems(ctx, source.Key, freshIDs)
+	return nil
+}
+
+// StartSyncLoop 启动后台定时同步。首次延迟 initialDelay 后执行，之后每 interval 一次。
+func (s *NewsService) StartSyncLoop(ctx context.Context, interval, initialDelay time.Duration) {
+	if interval <= 0 {
 		return
 	}
-	slog.InfoContext(ctx, "news repository dispatch sent", "source", sourceKey, "repository", s.githubRepository, "new_items", len(newIDs))
+	go func() {
+		if initialDelay > 0 {
+			timer := time.NewTimer(initialDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
+		if err := s.Sync(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "initial news sync failed", "error", err)
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := s.Sync(ctx); err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "news sync failed", "error", err)
+				}
+			}
+		}
+	}()
 }
 
 type feedEntry struct {

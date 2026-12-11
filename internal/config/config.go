@@ -68,6 +68,7 @@ func (c NewsR2Config) ObjectFolder() string {
 type NewsConfig struct {
 	BlogBaseURL      string             `yaml:"blog_base_url"`
 	CacheTTL         Duration           `yaml:"cache_ttl"`
+	SyncInterval     Duration           `yaml:"sync_interval"`
 	GitHubRepository string             `yaml:"github_repository"`
 	GitHubToken      string             `yaml:"github_token"`
 	R2               NewsR2Config       `yaml:"r2"`

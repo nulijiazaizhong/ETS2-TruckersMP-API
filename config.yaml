@@ -80,6 +80,7 @@ baidu:
 news:
   blog_base_url: ""
   cache_ttl: 10m
+  sync_interval: 5m
   github_repository: nulijiazaizhong/Astro_Momo
   github_token: ""
   r2:
