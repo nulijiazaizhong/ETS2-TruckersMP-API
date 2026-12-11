@@ -89,8 +89,12 @@ func run() error {
 		Health: handlers.NewHealthHandler(repo, cacheStore), Stats: handlers.NewStatsHandler(repo, cfg.Security.APIKey),
 		StatsMiddleware: middleware.Stats(statsCollector), APIKey: cfg.Security.APIKey,
 		RateLimitEnabled: cfg.RateLimit.Enabled, RateLimitRPM: cfg.RateLimit.RequestsPerMinute, RateLimitBurst: cfg.RateLimit.Burst})
+	writeTimeout := 30 * time.Second
+	if cfg.News.R2.Enabled() {
+		writeTimeout += cfg.News.R2.MirrorTimeout.Duration
+	}
 	server := &http.Server{Addr: fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port), Handler: handler,
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: writeTimeout, IdleTimeout: 60 * time.Second}
 
 	if cfg.Sync.Enabled {
 		scheduler := services.NewScheduler(syncService, repo, cfg.Sync.ServerInterval.Duration, cfg.Sync.MapInterval.Duration, cfg.Sync.VersionInterval.Duration, cfg.Sync.DLCInterval.Duration)

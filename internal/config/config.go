@@ -43,13 +43,14 @@ type NewsSourceConfig struct {
 }
 
 type NewsR2Config struct {
-	AccountID       string `yaml:"account_id"`
-	AccessKeyID     string `yaml:"access_key_id"`
-	SecretAccessKey string `yaml:"secret_access_key"`
-	Bucket          string `yaml:"bucket"`
-	PublicBaseURL   string `yaml:"public_base_url"`
-	CDNBaseURL      string `yaml:"cdn_base_url"`
-	Folder          string `yaml:"folder"`
+	AccountID       string   `yaml:"account_id"`
+	AccessKeyID     string   `yaml:"access_key_id"`
+	SecretAccessKey string   `yaml:"secret_access_key"`
+	Bucket          string   `yaml:"bucket"`
+	PublicBaseURL   string   `yaml:"public_base_url"`
+	CDNBaseURL      string   `yaml:"cdn_base_url"`
+	Folder          string   `yaml:"folder"`
+	MirrorTimeout   Duration `yaml:"mirror_timeout"`
 }
 
 func (c NewsR2Config) Enabled() bool {
@@ -214,6 +215,11 @@ func Load(path string) (*Config, error) {
 		{"NEWS_R2_PUBLIC_BASE_URL", func(v string) error { cfg.News.R2.PublicBaseURL = v; return nil }},
 		{"NEWS_R2_CDN_BASE_URL", func(v string) error { cfg.News.R2.CDNBaseURL = v; return nil }},
 		{"NEWS_R2_FOLDER", func(v string) error { cfg.News.R2.Folder = v; return nil }},
+		{"NEWS_R2_MIRROR_TIMEOUT", func(v string) error {
+			parsed, err := time.ParseDuration(v)
+			cfg.News.R2.MirrorTimeout.Duration = parsed
+			return err
+		}},
 	}
 	for _, override := range overrides {
 		if value, ok := os.LookupEnv(override.key); ok {
@@ -223,6 +229,9 @@ func Load(path string) (*Config, error) {
 		}
 	}
 
+	if cfg.News.R2.MirrorTimeout.Duration <= 0 {
+		cfg.News.R2.MirrorTimeout.Duration = 5 * time.Minute
+	}
 	r2Configured := cfg.News.R2.AccountID != "" || cfg.News.R2.AccessKeyID != "" || cfg.News.R2.SecretAccessKey != "" || cfg.News.R2.Bucket != "" || cfg.News.R2.PublicBaseURL != "" || cfg.News.R2.CDNBaseURL != ""
 	if r2Configured && !cfg.News.R2.Enabled() {
 		return nil, fmt.Errorf("incomplete news R2 configuration")

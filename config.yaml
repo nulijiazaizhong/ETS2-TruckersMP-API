@@ -90,6 +90,7 @@ news:
     public_base_url: ""
     cdn_base_url: ""
     folder: news
+    mirror_timeout: 5m
   sources:
     - key: scs
       name: SCS Software

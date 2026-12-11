@@ -105,6 +105,8 @@ curl --get --data-urlencode "text=Dangerous driving" \
 
 可选的 `NEWS_R2_CDN_BASE_URL` 用于给 Astro_Momo 返回 CDN 图片地址，配置后优先于 `NEWS_R2_PUBLIC_BASE_URL`，留空则回退到后者；上传始终使用 R2 S3 端点，不经过 CDN。`NEWS_R2_FOLDER` 用于区分同一 Bucket 中的内容，支持 `astro-momo/news` 等多级目录，默认为 `news`，对象路径为 `<folder>/<图片内容哈希>.<扩展名>`。CDN 和 R2 公开域名都应指向 Bucket 根目录，存储目录会由接口自动追加。
 
+`NEWS_R2_MIRROR_TIMEOUT` 控制图片下载与上传的总超时，默认为 `5m`，与 Feed 抓取的 20 秒超时相互独立。启用 R2 时，HTTP 写超时会自动设置为镜像超时加 30 秒，避免镜像期间连接提前断开。
+
 对象按图片内容哈希命名并去重，下载的临时文件在上传结束后立即删除，API 服务器不持久缓存图片；Redis 仍只缓存资讯 JSON。任一转存失败会使该来源本次抓取失败，不会返回未替换的官方图片地址。五项必需配置必须同时填写，全部留空则关闭转存。
 
 ## 同步与可靠性

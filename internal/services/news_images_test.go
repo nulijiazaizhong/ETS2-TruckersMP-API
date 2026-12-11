@@ -17,6 +17,12 @@ import (
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
 )
 
+type newsImageStoreFunc func(context.Context, string) (string, error)
+
+func (f newsImageStoreFunc) Mirror(ctx context.Context, sourceURL string) (string, error) {
+	return f(ctx, sourceURL)
+}
+
 type recordingNewsImageUploader struct {
 	mu           sync.Mutex
 	paths        []string
@@ -72,6 +78,35 @@ func TestR2NewsImageStoreSelectsPublicURLAndFolder(t *testing.T) {
 	store = newR2NewsImageStore(nil, cfg)
 	if store.publicBaseURL != "https://r2.example.com" || store.folder != "news" {
 		t.Fatalf("unexpected fallback configuration: %+v", store)
+	}
+}
+
+func TestNewsServiceUsesIndependentImageMirrorTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<rss><channel><item><title>Slow Mirror</title><link>https://truckersmp.com/blog/slow</link><guid>slow</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><enclosure url="https://static.truckersmp.com/cover.png"/></item></channel></rss>`))
+	}))
+	defer server.Close()
+
+	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, config.NewsConfig{
+		Sources: []config.NewsSourceConfig{{Key: "truckersmp", Name: "TruckersMP", URL: server.URL}},
+	})
+	service.feedTimeout = 100 * time.Millisecond
+	service.imageMirrorTimeout = 2 * time.Second
+	service.images = newsImageStoreFunc(func(ctx context.Context, _ string) (string, error) {
+		select {
+		case <-time.After(200 * time.Millisecond):
+			return "https://cdn.example.com/news/cover.png", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	})
+
+	items, err := service.List(context.Background(), "truckersmp", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Image != "https://cdn.example.com/news/cover.png" {
+		t.Fatalf("unexpected mirrored items: %+v", items)
 	}
 }
 

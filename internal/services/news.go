@@ -30,17 +30,19 @@ type newsCache interface {
 }
 
 type NewsService struct {
-	client           *external.Client
-	cache            newsCache
-	ttl              time.Duration
-	blogBaseURL      string
-	sources          []config.NewsSourceConfig
-	githubRepository string
-	githubToken      string
-	githubAPIBaseURL string
-	images           newsImageStore
-	cachePrefix      string
-	dispatchMu       sync.Mutex
+	client             *external.Client
+	cache              newsCache
+	ttl                time.Duration
+	blogBaseURL        string
+	sources            []config.NewsSourceConfig
+	githubRepository   string
+	githubToken        string
+	githubAPIBaseURL   string
+	images             newsImageStore
+	cachePrefix        string
+	feedTimeout        time.Duration
+	imageMirrorTimeout time.Duration
+	dispatchMu         sync.Mutex
 }
 
 func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.NewsConfig) *NewsService {
@@ -63,6 +65,10 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 		client: client, cache: cacheStore, ttl: ttl, blogBaseURL: blogBaseURL, sources: cfg.Sources,
 		githubRepository: githubRepository, githubToken: githubToken,
 		githubAPIBaseURL: "https://api.github.com", cachePrefix: "news:",
+		feedTimeout: 20 * time.Second, imageMirrorTimeout: 5 * time.Minute,
+	}
+	if cfg.R2.MirrorTimeout.Duration > 0 {
+		service.imageMirrorTimeout = cfg.R2.MirrorTimeout.Duration
 	}
 	if cfg.R2.Enabled() {
 		imageStore := newR2NewsImageStore(client, cfg.R2)
@@ -138,11 +144,19 @@ func (s *NewsService) cachedSource(ctx context.Context, source config.NewsSource
 	if hit {
 		return items, nil
 	}
-	fetchCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	items, err = s.fetchSource(fetchCtx, source)
+	feedCtx, feedCancel := context.WithTimeout(ctx, s.feedTimeout)
+	items, err = s.fetchSource(feedCtx, source)
+	feedCancel()
 	if err != nil {
 		return nil, err
+	}
+	if s.images != nil {
+		mirrorCtx, mirrorCancel := context.WithTimeout(ctx, s.imageMirrorTimeout)
+		err = s.mirrorImages(mirrorCtx, items)
+		mirrorCancel()
+		if err != nil {
+			return nil, fmt.Errorf("mirror %s images: %w", source.Key, err)
+		}
 	}
 	if err := s.cache.SetJSON(ctx, cacheKey, items, s.ttl); err != nil {
 		return nil, err
@@ -239,11 +253,6 @@ func (s *NewsService) fetchSource(ctx context.Context, source config.NewsSourceC
 	}
 	if len(items) == 0 {
 		return nil, fmt.Errorf("%s feed contains no usable entries", source.Key)
-	}
-	if s.images != nil {
-		if err := s.mirrorImages(ctx, items); err != nil {
-			return nil, fmt.Errorf("mirror %s images: %w", source.Key, err)
-		}
 	}
 	return items, nil
 }

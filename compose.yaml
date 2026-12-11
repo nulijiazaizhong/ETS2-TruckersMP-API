@@ -87,6 +87,7 @@ services:
       NEWS_R2_PUBLIC_BASE_URL: ${NEWS_R2_PUBLIC_BASE_URL:-}
       NEWS_R2_CDN_BASE_URL: ${NEWS_R2_CDN_BASE_URL:-}
       NEWS_R2_FOLDER: ${NEWS_R2_FOLDER:-news}
+      NEWS_R2_MIRROR_TIMEOUT: ${NEWS_R2_MIRROR_TIMEOUT:-5m}
       TZ: ${TZ:-Asia/Shanghai}
       HOME: /var/lib/tmp-api-steam-version
     ports:
