@@ -227,6 +227,13 @@ func TestNewsServiceDispatchesOnlyNewItemsAndRetries(t *testing.T) {
 	}
 }
 
+func TestSanitizeHTMLConvertsYouTubeEmbedToSafeLink(t *testing.T) {
+	content := sanitizeHTML(`<div><iframe src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"></iframe></div><p><iframe src="https://store.steampowered.com/widget/3793190/"></iframe></p><iframe src="https://example.com/embed"></iframe>`)
+	if content != `<div><a href="https://www.youtube.com/watch?v=aqz-KE-bpKQ"></a></div><p><a href="https://store.steampowered.com/app/3793190/"></a></p>` {
+		t.Fatalf("content = %q", content)
+	}
+}
+
 func TestSanitizeHTMLKeepsSafeArticleMarkup(t *testing.T) {
 	content := sanitizeHTML(`<h2>Title</h2><ul><li><strong>One</strong></li></ul><iframe src="https://example.com"></iframe><p>Text</p>`)
 	if strings.Contains(content, "iframe") || !strings.Contains(content, "<h2>Title</h2>") || !strings.Contains(content, "<strong>One</strong>") {

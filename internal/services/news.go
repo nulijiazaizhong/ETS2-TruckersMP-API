@@ -570,6 +570,19 @@ func writeSanitizedHTML(output *strings.Builder, node *xhtml.Node) {
 		return
 	}
 	tag := strings.ToLower(node.Data)
+	if tag == "iframe" {
+		for _, attribute := range node.Attr {
+			if strings.EqualFold(attribute.Key, "src") {
+				if id := newsYouTubeVideoID(attribute.Val); id != "" {
+					output.WriteString(`<a href="https://www.youtube.com/watch?v=` + id + `"></a>`)
+				}
+				if appID := newsSteamAppID(attribute.Val); appID != "" {
+					output.WriteString(`<a href="https://store.steampowered.com/app/` + appID + `/"></a>`)
+				}
+			}
+		}
+		return
+	}
 	if skippedHTMLTags[tag] {
 		return
 	}
@@ -627,6 +640,54 @@ func safeHTTPURL(value string) string {
 		return ""
 	}
 	return parsed.String()
+}
+
+func newsYouTubeVideoID(value string) string {
+	parsed, err := url.Parse(safeHTTPURL(value))
+	if err != nil {
+		return ""
+	}
+	host := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+	id := ""
+	switch host {
+	case "youtu.be":
+		id = strings.Split(strings.Trim(parsed.Path, "/"), "/")[0]
+	case "youtube.com", "m.youtube.com", "youtube-nocookie.com":
+		if parsed.Path == "/watch" {
+			id = parsed.Query().Get("v")
+		} else {
+			parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+			if len(parts) >= 2 && (parts[0] == "embed" || parts[0] == "shorts" || parts[0] == "live") {
+				id = parts[1]
+			}
+		}
+	}
+	if len(id) != 11 {
+		return ""
+	}
+	for _, char := range id {
+		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') && char != '_' && char != '-' {
+			return ""
+		}
+	}
+	return id
+}
+
+func newsSteamAppID(value string) string {
+	parsed, err := url.Parse(safeHTTPURL(value))
+	if err != nil || !strings.EqualFold(parsed.Hostname(), "store.steampowered.com") {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) != 2 || parts[0] != "widget" {
+		return ""
+	}
+	for _, char := range parts[1] {
+		if char < '0' || char > '9' {
+			return ""
+		}
+	}
+	return parts[1]
 }
 
 func firstImage(content string) string {
