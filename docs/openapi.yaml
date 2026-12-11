@@ -755,8 +755,8 @@ components:
         sourceName: {type: string}
         title: {type: string}
         description: {type: string}
-        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML}
-        image: {type: string, description: 封面 URL；无法取得时为空字符串}
+        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML；配置 R2 后图片 src 使用 CDN 或 R2 公开地址}
+        image: {type: string, description: 封面 URL；配置 R2 后使用 CDN 或 R2 公开地址，无法取得时为空字符串}
         link: {type: string, description: 原始资讯地址}
         articleUrl: {type: string, description: Astro_Momo 自动文章地址；未配置 NEWS_BLOG_BASE_URL 时为空字符串}
         shareUrl: {type: string, description: Astro_Momo 构建时生成的分享海报；未配置 NEWS_BLOG_BASE_URL 时为空字符串}

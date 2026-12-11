@@ -5,7 +5,9 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -40,11 +42,34 @@ type NewsSourceConfig struct {
 	URL  string `yaml:"url"`
 }
 
+type NewsR2Config struct {
+	AccountID       string `yaml:"account_id"`
+	AccessKeyID     string `yaml:"access_key_id"`
+	SecretAccessKey string `yaml:"secret_access_key"`
+	Bucket          string `yaml:"bucket"`
+	PublicBaseURL   string `yaml:"public_base_url"`
+	CDNBaseURL      string `yaml:"cdn_base_url"`
+	Folder          string `yaml:"folder"`
+}
+
+func (c NewsR2Config) Enabled() bool {
+	return c.AccountID != "" && c.AccessKeyID != "" && c.SecretAccessKey != "" && c.Bucket != "" && c.PublicBaseURL != ""
+}
+
+func (c NewsR2Config) ObjectFolder() string {
+	folder := strings.Trim(strings.TrimSpace(c.Folder), "/")
+	if folder == "" {
+		return "news"
+	}
+	return path.Clean(folder)
+}
+
 type NewsConfig struct {
 	BlogBaseURL      string             `yaml:"blog_base_url"`
 	CacheTTL         Duration           `yaml:"cache_ttl"`
 	GitHubRepository string             `yaml:"github_repository"`
 	GitHubToken      string             `yaml:"github_token"`
+	R2               NewsR2Config       `yaml:"r2"`
 	Sources          []NewsSourceConfig `yaml:"sources"`
 }
 
@@ -182,6 +207,13 @@ func Load(path string) (*Config, error) {
 		{"NEWS_BLOG_BASE_URL", func(v string) error { cfg.News.BlogBaseURL = v; return nil }},
 		{"NEWS_GITHUB_REPOSITORY", func(v string) error { cfg.News.GitHubRepository = v; return nil }},
 		{"NEWS_GITHUB_TOKEN", func(v string) error { cfg.News.GitHubToken = v; return nil }},
+		{"NEWS_R2_ACCOUNT_ID", func(v string) error { cfg.News.R2.AccountID = v; return nil }},
+		{"NEWS_R2_ACCESS_KEY_ID", func(v string) error { cfg.News.R2.AccessKeyID = v; return nil }},
+		{"NEWS_R2_SECRET_ACCESS_KEY", func(v string) error { cfg.News.R2.SecretAccessKey = v; return nil }},
+		{"NEWS_R2_BUCKET", func(v string) error { cfg.News.R2.Bucket = v; return nil }},
+		{"NEWS_R2_PUBLIC_BASE_URL", func(v string) error { cfg.News.R2.PublicBaseURL = v; return nil }},
+		{"NEWS_R2_CDN_BASE_URL", func(v string) error { cfg.News.R2.CDNBaseURL = v; return nil }},
+		{"NEWS_R2_FOLDER", func(v string) error { cfg.News.R2.Folder = v; return nil }},
 	}
 	for _, override := range overrides {
 		if value, ok := os.LookupEnv(override.key); ok {
@@ -191,6 +223,25 @@ func Load(path string) (*Config, error) {
 		}
 	}
 
+	r2Configured := cfg.News.R2.AccountID != "" || cfg.News.R2.AccessKeyID != "" || cfg.News.R2.SecretAccessKey != "" || cfg.News.R2.Bucket != "" || cfg.News.R2.PublicBaseURL != "" || cfg.News.R2.CDNBaseURL != ""
+	if r2Configured && !cfg.News.R2.Enabled() {
+		return nil, fmt.Errorf("incomplete news R2 configuration")
+	}
+	if cfg.News.R2.Enabled() {
+		for _, rawURL := range []string{cfg.News.R2.PublicBaseURL, cfg.News.R2.CDNBaseURL} {
+			if rawURL == "" {
+				continue
+			}
+			publicURL, err := url.Parse(rawURL)
+			if err != nil || (publicURL.Scheme != "https" && publicURL.Scheme != "http") || publicURL.Host == "" || publicURL.User != nil || publicURL.RawQuery != "" || publicURL.Fragment != "" {
+				return nil, fmt.Errorf("invalid NEWS_R2_PUBLIC_BASE_URL or NEWS_R2_CDN_BASE_URL")
+			}
+		}
+		folder := cfg.News.R2.ObjectFolder()
+		if folder == "." || folder == ".." || strings.HasPrefix(folder, "../") || strings.Contains(folder, `\`) {
+			return nil, fmt.Errorf("invalid NEWS_R2_FOLDER")
+		}
+	}
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 || cfg.Database.Host == "" || cfg.Database.Name == "" || cfg.Redis.Addr == "" {
 		return nil, fmt.Errorf("invalid server, database, or redis configuration")
 	}

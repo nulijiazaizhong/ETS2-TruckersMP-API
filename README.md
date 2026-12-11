@@ -44,7 +44,7 @@ go build ./cmd/server
 go test ./...
 ```
 
-`config.yaml` 提供默认配置，环境变量优先。常用变量包括 `PORT`、`DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_ADDR`、`REDIS_PASSWORD`、`LOG_LEVEL`、`SYNC_ENABLED`、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_RPM`、`HTTP_RPM`、`AI_API_KEY`、`BAIDU_TRANSLATE_APP_ID`、`BAIDU_TRANSLATE_KEY`、`NEWS_BLOG_BASE_URL`、`NEWS_GITHUB_REPOSITORY` 和 `NEWS_GITHUB_TOKEN`。
+`config.yaml` 提供默认配置，环境变量优先。常用变量包括 `PORT`、`DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_ADDR`、`REDIS_PASSWORD`、`LOG_LEVEL`、`SYNC_ENABLED`、`RATE_LIMIT_ENABLED`、`RATE_LIMIT_RPM`、`HTTP_RPM`、`AI_API_KEY`、`BAIDU_TRANSLATE_APP_ID`、`BAIDU_TRANSLATE_KEY`、`NEWS_BLOG_BASE_URL`、`NEWS_GITHUB_REPOSITORY`、`NEWS_GITHUB_TOKEN` 和 `NEWS_R2_*`。
 
 设置 `API_KEY` 后，`/api/v1/` 接口需携带 `X-API-Key` 或 `Authorization: Bearer <key>`；健康检查和文档保持公开。
 
@@ -100,6 +100,12 @@ curl --get --data-urlencode "text=Dangerous driving" \
 `NEWS_BLOG_BASE_URL` 用于生成 `articleUrl` 和 `shareUrl`，必须显式设置，没有默认地址。未设置或留空时，这两个字段返回空字符串，且不会触发 GitHub 工作流；资讯查询与缓存不受影响。配置后，Astro_Momo 仓库的工作流可调用此接口自动创建文章，并通过 `/other/translation` 将标题、摘要和正文翻译成中文；因此同步资讯前必须启用 Index-Translate 或百度翻译。博客构建时生成中文分享海报。默认翻译提示词会保留数字与字母占位符；自定义 `ai.prompt` 时也应保留这一要求。接口会移除脚本、iframe、事件属性及非 HTTP(S) 链接，避免把不可信 Feed 内容直接发布到博客。
 
 同时设置 `NEWS_BLOG_BASE_URL` 和 `NEWS_GITHUB_TOKEN` 后，接口发现新文章会通过 `repository_dispatch` 主动触发 Astro_Momo 的 `Sync official news` 工作流，不再只依赖 GitHub 定时调度；定时任务仍保留为兜底。`NEWS_GITHUB_REPOSITORY` 默认是 `nulijiazaizhong/Astro_Momo`。Token 只需该仓库的 Contents 读写权限，且只保存在 API 服务端。首次启用也会触发一次同步，用于补齐启用前已发现但博客尚未发布的文章，之后只通知新增文章；通知失败会记录日志并在下次 RSS 刷新时重试，不影响 `/news/list` 返回。
+
+配置 `NEWS_R2_ACCOUNT_ID`、`NEWS_R2_ACCESS_KEY_ID`、`NEWS_R2_SECRET_ACCESS_KEY`、`NEWS_R2_BUCKET` 和 `NEWS_R2_PUBLIC_BASE_URL` 后，接口会把封面和正文中的所有图片转存到 Cloudflare R2，再返回自己的公开图片地址。R2 API Token 只需目标 Bucket 的对象写入权限；Bucket 需绑定公开自定义域名或启用 `r2.dev` 公开访问，并将对应地址填入 `NEWS_R2_PUBLIC_BASE_URL`。
+
+可选的 `NEWS_R2_CDN_BASE_URL` 用于给 Astro_Momo 返回 CDN 图片地址，配置后优先于 `NEWS_R2_PUBLIC_BASE_URL`，留空则回退到后者；上传始终使用 R2 S3 端点，不经过 CDN。`NEWS_R2_FOLDER` 用于区分同一 Bucket 中的内容，支持 `astro-momo/news` 等多级目录，默认为 `news`，对象路径为 `<folder>/<图片内容哈希>.<扩展名>`。CDN 和 R2 公开域名都应指向 Bucket 根目录，存储目录会由接口自动追加。
+
+对象按图片内容哈希命名并去重，下载的临时文件在上传结束后立即删除，API 服务器不持久缓存图片；Redis 仍只缓存资讯 JSON。任一转存失败会使该来源本次抓取失败，不会返回未替换的官方图片地址。五项必需配置必须同时填写，全部留空则关闭转存。
 
 ## 同步与可靠性
 

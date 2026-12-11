@@ -82,6 +82,14 @@ news:
   cache_ttl: 10m
   github_repository: nulijiazaizhong/Astro_Momo
   github_token: ""
+  r2:
+    account_id: ""
+    access_key_id: ""
+    secret_access_key: ""
+    bucket: ""
+    public_base_url: ""
+    cdn_base_url: ""
+    folder: news
   sources:
     - key: scs
       name: SCS Software

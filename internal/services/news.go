@@ -38,6 +38,8 @@ type NewsService struct {
 	githubRepository string
 	githubToken      string
 	githubAPIBaseURL string
+	images           newsImageStore
+	cachePrefix      string
 	dispatchMu       sync.Mutex
 }
 
@@ -57,11 +59,19 @@ func NewNewsService(client *external.Client, cacheStore newsCache, cfg config.Ne
 	} else if githubToken == "" {
 		slog.Warn("news repository dispatch disabled: NEWS_GITHUB_TOKEN is empty")
 	}
-	return &NewsService{
+	service := &NewsService{
 		client: client, cache: cacheStore, ttl: ttl, blogBaseURL: blogBaseURL, sources: cfg.Sources,
 		githubRepository: githubRepository, githubToken: githubToken,
-		githubAPIBaseURL: "https://api.github.com",
+		githubAPIBaseURL: "https://api.github.com", cachePrefix: "news:",
 	}
+	if cfg.R2.Enabled() {
+		imageStore := newR2NewsImageStore(client, cfg.R2)
+		service.images = imageStore
+		cacheDigest := sha256.Sum256([]byte(imageStore.publicBaseURL + "\x00" + imageStore.folder))
+		service.cachePrefix = "news:r2:" + hex.EncodeToString(cacheDigest[:])[:12] + ":"
+		slog.Info("news R2 image mirroring enabled", "bucket", cfg.R2.Bucket, "public_base_url", cfg.R2.PublicBaseURL, "cdn_base_url", cfg.R2.CDNBaseURL, "folder", cfg.R2.ObjectFolder())
+	}
+	return service
 }
 
 func (s *NewsService) Sources() []string {
@@ -119,7 +129,7 @@ func (s *NewsService) List(ctx context.Context, sourceKey string, limit int) ([]
 }
 
 func (s *NewsService) cachedSource(ctx context.Context, source config.NewsSourceConfig) ([]models.NewsItem, error) {
-	cacheKey := "news:" + source.Key
+	cacheKey := s.cachePrefix + source.Key
 	var items []models.NewsItem
 	hit, err := s.cache.GetJSON(ctx, cacheKey, &items)
 	if err != nil {
@@ -148,7 +158,7 @@ func (s *NewsService) dispatchNewItems(ctx context.Context, sourceKey string, it
 	s.dispatchMu.Lock()
 	defer s.dispatchMu.Unlock()
 
-	stateKey := "news:dispatched:" + sourceKey
+	stateKey := s.cachePrefix + "dispatched:" + sourceKey
 	currentIDs := make([]string, 0, len(items))
 	for _, item := range items {
 		currentIDs = append(currentIDs, item.ID)
@@ -229,6 +239,11 @@ func (s *NewsService) fetchSource(ctx context.Context, source config.NewsSourceC
 	}
 	if len(items) == 0 {
 		return nil, fmt.Errorf("%s feed contains no usable entries", source.Key)
+	}
+	if s.images != nil {
+		if err := s.mirrorImages(ctx, items); err != nil {
+			return nil, fmt.Errorf("mirror %s images: %w", source.Key, err)
+		}
 	}
 	return items, nil
 }

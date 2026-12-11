@@ -1,0 +1,159 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
+)
+
+type recordingNewsImageUploader struct {
+	mu    sync.Mutex
+	paths []string
+	fail  bool
+}
+
+func (u *recordingNewsImageUploader) PutObject(_ context.Context, input *s3.PutObjectInput, _ ...func(*s3.Options)) (*s3.PutObjectOutput, error) {
+	file, ok := input.Body.(*os.File)
+	if !ok {
+		return nil, errors.New("upload body is not a temporary file")
+	}
+	if _, err := io.ReadAll(file); err != nil {
+		return nil, err
+	}
+	u.mu.Lock()
+	u.paths = append(u.paths, file.Name())
+	fail := u.fail
+	u.mu.Unlock()
+	if fail {
+		return nil, errors.New("upload failed")
+	}
+	return &s3.PutObjectOutput{}, nil
+}
+
+func (u *recordingNewsImageUploader) temporaryPaths() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]string(nil), u.paths...)
+}
+
+func TestR2NewsImageStoreSelectsPublicURLAndFolder(t *testing.T) {
+	cfg := config.NewsR2Config{
+		AccountID: "account", AccessKeyID: "key", SecretAccessKey: "secret", Bucket: "images",
+		PublicBaseURL: "https://r2.example.com/", CDNBaseURL: "https://cdn.example.com/", Folder: "/astro-momo/news/",
+	}
+	store := newR2NewsImageStore(nil, cfg)
+	if store.publicBaseURL != "https://cdn.example.com" || store.folder != "astro-momo/news" {
+		t.Fatalf("unexpected CDN configuration: %+v", store)
+	}
+
+	cfg.CDNBaseURL = ""
+	cfg.Folder = ""
+	store = newR2NewsImageStore(nil, cfg)
+	if store.publicBaseURL != "https://r2.example.com" || store.folder != "news" {
+		t.Fatalf("unexpected fallback configuration: %+v", store)
+	}
+}
+
+func TestNewsServiceMirrorsAllImagesAndRemovesTemporaryFiles(t *testing.T) {
+	jpeg := []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01cover")
+	png := []byte("\x89PNG\r\n\x1a\ninline")
+	feedCalls := 0
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/feed":
+			feedCalls++
+			_, _ = w.Write([]byte(`<rss><channel><item><title>R2 News</title><link>https://truckersmp.com/blog/r2</link><guid>r2</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><enclosure url="` + server.URL + `/cover.jpg"/><description><![CDATA[<p>Summary</p><img src="` + server.URL + `/inline.png"><img src="` + server.URL + `/inline.png">]]></description></item></channel></rss>`))
+		case "/cover.jpg":
+			_, _ = w.Write(jpeg)
+		case "/inline.png":
+			_, _ = w.Write(png)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	uploader := &recordingNewsImageUploader{}
+	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, config.NewsConfig{
+		Sources: []config.NewsSourceConfig{{Key: "truckersmp", Name: "TruckersMP", URL: server.URL + "/feed"}},
+	})
+	service.images = &r2NewsImageStore{
+		client: external.New(time.Second, 0, 0, 1000), uploader: uploader,
+		bucket: "news-images", folder: "astro-momo/news", publicBaseURL: "https://cdn.example.com",
+	}
+	service.cachePrefix = "news:r2:"
+
+	items, err := service.List(context.Background(), "truckersmp", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || !strings.HasPrefix(items[0].Image, "https://cdn.example.com/astro-momo/news/") || !strings.HasSuffix(items[0].Image, ".jpg") {
+		t.Fatalf("unexpected cover: %+v", items)
+	}
+	if strings.Contains(items[0].Content, server.URL) || strings.Count(items[0].Content, "https://cdn.example.com/astro-momo/news/") != 2 || !strings.Contains(items[0].Content, ".png") {
+		t.Fatalf("content images were not mirrored: %s", items[0].Content)
+	}
+	if items[0].Link != "https://truckersmp.com/blog/r2" {
+		t.Fatalf("original article link changed: %s", items[0].Link)
+	}
+	if paths := uploader.temporaryPaths(); len(paths) != 2 {
+		t.Fatalf("upload calls = %d, want 2 unique images", len(paths))
+	} else {
+		for _, path := range paths {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("temporary file still exists: %s", path)
+			}
+		}
+	}
+
+	if _, err := service.List(context.Background(), "truckersmp", 10); err != nil {
+		t.Fatal(err)
+	}
+	if feedCalls != 1 || len(uploader.temporaryPaths()) != 2 {
+		t.Fatalf("cached response downloaded images again: feed=%d uploads=%d", feedCalls, len(uploader.temporaryPaths()))
+	}
+}
+
+func TestNewsServiceDoesNotReturnSourceImagesWhenUploadFails(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/feed":
+			_, _ = w.Write([]byte(`<rss><channel><item><title>R2 News</title><link>https://truckersmp.com/blog/r2</link><guid>r2</guid><pubDate>Tue, 10 Nov 2026 10:29:52 +0000</pubDate><description><![CDATA[<img src="` + server.URL + `/image.png">]]></description></item></channel></rss>`))
+		case "/image.png":
+			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nimage"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	uploader := &recordingNewsImageUploader{fail: true}
+	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, config.NewsConfig{
+		Sources: []config.NewsSourceConfig{{Key: "truckersmp", Name: "TruckersMP", URL: server.URL + "/feed"}},
+	})
+	service.images = &r2NewsImageStore{
+		client: external.New(time.Second, 0, 0, 1000), uploader: uploader,
+		bucket: "news-images", folder: "news", publicBaseURL: "https://cdn.example.com",
+	}
+	if _, err := service.List(context.Background(), "truckersmp", 10); err == nil {
+		t.Fatal("expected image upload error")
+	}
+	for _, path := range uploader.temporaryPaths() {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("temporary file still exists after failed upload: %s", path)
+		}
+	}
+}
