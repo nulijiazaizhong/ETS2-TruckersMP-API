@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -139,7 +140,37 @@ func newsImageContentType(data []byte) string {
 	return http.DetectContentType(data)
 }
 
-func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem) error {
+// mirrorImageFailureTTL 是镜像失败 URL 的进程内冷却时间：失败过的图片在短期内
+// 不再重试，避免每次请求都对不可达主机（如 i.ibb.co / postimg / imgur）反复等待。
+const mirrorImageFailureTTL = 30 * time.Minute
+
+var (
+	mirrorFailMu    sync.Mutex
+	mirrorFailCache = map[string]time.Time{}
+)
+
+func mirrorURLFailedRecently(sourceURL string) bool {
+	mirrorFailMu.Lock()
+	defer mirrorFailMu.Unlock()
+	deadline, ok := mirrorFailCache[sourceURL]
+	return ok && time.Now().Before(deadline)
+}
+
+func markMirrorURLFailed(sourceURL string) {
+	mirrorFailMu.Lock()
+	defer mirrorFailMu.Unlock()
+	now := time.Now()
+	for url, deadline := range mirrorFailCache {
+		if now.After(deadline) {
+			delete(mirrorFailCache, url)
+		}
+	}
+	mirrorFailCache[sourceURL] = now.Add(mirrorImageFailureTTL)
+}
+
+// mirrorImages 尽力把资讯图片转存到对象存储。单张图片失败不会导致整个资讯源失败：
+// 失败的图片保留原始 URL（降级），并记录到冷却缓存中，短期内不再重试。
+func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem) {
 	sourceURLs := make(map[string]struct{})
 	for _, item := range items {
 		if item.Image != "" {
@@ -147,7 +178,8 @@ func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem)
 		}
 		contentImages, err := newsContentImages(item.Content)
 		if err != nil {
-			return err
+			slog.WarnContext(ctx, "parse news content images failed, keeping original content", "error", err)
+			continue
 		}
 		for _, sourceURL := range contentImages {
 			sourceURLs[sourceURL] = struct{}{}
@@ -159,10 +191,16 @@ func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem)
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(4)
 	for sourceURL := range sourceURLs {
+		if mirrorURLFailedRecently(sourceURL) {
+			continue
+		}
 		group.Go(func() error {
 			publicURL, err := s.images.Mirror(groupCtx, sourceURL)
 			if err != nil {
-				return fmt.Errorf("mirror %s: %w", sourceURL, err)
+				markMirrorURLFailed(sourceURL)
+				slog.WarnContext(ctx, "mirror news image failed, keeping original URL",
+					"source_url", sourceURL, "error", err)
+				return nil
 			}
 			mirroredMu.Lock()
 			mirrored[sourceURL] = publicURL
@@ -170,21 +208,22 @@ func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem)
 			return nil
 		})
 	}
-	if err := group.Wait(); err != nil {
-		return err
-	}
+	_ = group.Wait()
 
 	for i := range items {
 		if items[i].Image != "" {
-			items[i].Image = mirrored[items[i].Image]
+			if publicURL, ok := mirrored[items[i].Image]; ok {
+				items[i].Image = publicURL
+			}
 		}
 		content, err := replaceNewsContentImages(items[i].Content, mirrored)
 		if err != nil {
-			return err
+			slog.WarnContext(ctx, "rewrite news content images failed, keeping original content",
+				"error", err)
+			continue
 		}
 		items[i].Content = content
 	}
-	return nil
 }
 
 func newsContentImages(content string) ([]string, error) {
@@ -230,11 +269,10 @@ func replaceNewsContentImages(content string, mirrored map[string]string) (strin
 				if sourceURL == "" {
 					continue
 				}
-				publicURL, ok := mirrored[sourceURL]
-				if !ok {
-					return fmt.Errorf("missing mirrored image %s", sourceURL)
+				// 镜像失败的图片保留原始 URL，不影响其它图片的替换。
+				if publicURL, ok := mirrored[sourceURL]; ok {
+					node.Attr[i].Val = publicURL
 				}
-				node.Attr[i].Val = publicURL
 			}
 		}
 		for child := node.FirstChild; child != nil; child = child.NextSibling {

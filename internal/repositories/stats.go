@@ -21,6 +21,33 @@ func (r *Repository) UpsertRequestStats(ctx context.Context, records []StatRecor
 	if len(records) == 0 {
 		return nil
 	}
+	// 先按 小时+路径+状态类别 合并批次内的重复项：
+	// PostgreSQL 的 INSERT ... ON CONFLICT 不允许同一语句影响同一行两次。
+	type aggKey struct {
+		hour time.Time
+		path string
+		class int
+	}
+	agg := make(map[aggKey]*StatRecord, len(records))
+	order := make([]aggKey, 0, len(records))
+	for _, item := range records {
+		key := aggKey{hour: item.Hour.UTC(), path: item.Path, class: item.StatusClass}
+		if existing, ok := agg[key]; ok {
+			existing.Requests += item.Requests
+			existing.TotalMS += item.TotalMS
+			continue
+		}
+		copyItem := item
+		copyItem.Hour = key.hour
+		agg[key] = &copyItem
+		order = append(order, key)
+	}
+	merged := make([]StatRecord, 0, len(order))
+	for _, key := range order {
+		merged = append(merged, *agg[key])
+	}
+	records = merged
+
 	var values strings.Builder
 	args := make([]any, 0, len(records)*5)
 	for i, item := range records {

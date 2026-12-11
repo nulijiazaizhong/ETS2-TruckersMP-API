@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/models"
 )
 
 type newsImageStoreFunc func(context.Context, string) (string, error)
@@ -63,6 +64,22 @@ func (u *recordingNewsImageUploader) uploadedContentTypes() []string {
 	return append([]string(nil), u.contentTypes...)
 }
 
+// waitMirror 等待后台镜像任务完成（mirrorInFlight 清空）。
+func waitMirror(t *testing.T, service *NewsService, sourceKey string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		service.mirrorMu.Lock()
+		inFlight := service.mirrorInFlight[sourceKey]
+		service.mirrorMu.Unlock()
+		if !inFlight {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("background mirror for %s did not finish in time", sourceKey)
+}
+
 func TestR2NewsImageStoreSelectsPublicURLAndFolder(t *testing.T) {
 	cfg := config.NewsR2Config{
 		AccountID: "account", AccessKeyID: "key", SecretAccessKey: "secret", Bucket: "images",
@@ -105,8 +122,16 @@ func TestNewsServiceUsesIndependentImageMirrorTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Image != "https://cdn.example.com/news/cover.png" {
-		t.Fatalf("unexpected mirrored items: %+v", items)
+	if len(items) != 1 {
+		t.Fatalf("unexpected items: %+v", items)
+	}
+	waitMirror(t, service, "truckersmp")
+	var cached []models.NewsItem
+	if hit, err := service.cache.GetJSON(context.Background(), service.cachePrefix+"truckersmp", &cached); err != nil || !hit {
+		t.Fatalf("cache not updated after mirror: hit=%v err=%v", hit, err)
+	}
+	if len(cached) != 1 || cached[0].Image != "https://cdn.example.com/news/cover.png" {
+		t.Fatalf("unexpected mirrored cache: %+v", cached)
 	}
 }
 
@@ -147,9 +172,15 @@ func TestNewsServiceMirrorsAllImagesAndRemovesTemporaryFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || !strings.HasPrefix(items[0].Image, "https://cdn.example.com/astro-momo/news/") || !strings.HasSuffix(items[0].Image, ".jpg") {
-		t.Fatalf("unexpected cover: %+v", items)
+	if len(items) != 1 {
+		t.Fatalf("unexpected items: %+v", items)
 	}
+	waitMirror(t, service, "truckersmp")
+	var cached []models.NewsItem
+	if hit, err := service.cache.GetJSON(context.Background(), service.cachePrefix+"truckersmp", &cached); err != nil || !hit {
+		t.Fatalf("cache not updated after mirror: hit=%v err=%v", hit, err)
+	}
+	items = cached
 	if strings.Contains(items[0].Content, server.URL) || strings.Count(items[0].Content, "https://cdn.example.com/astro-momo/news/") != 3 || !strings.Contains(items[0].Content, ".png") || !strings.Contains(items[0].Content, ".avif") {
 		t.Fatalf("content images were not mirrored: %s", items[0].Content)
 	}
@@ -177,7 +208,7 @@ func TestNewsServiceMirrorsAllImagesAndRemovesTemporaryFiles(t *testing.T) {
 	}
 }
 
-func TestNewsServiceDoesNotReturnSourceImagesWhenUploadFails(t *testing.T) {
+func TestNewsServiceKeepsOriginalImagesWhenMirrorFails(t *testing.T) {
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -199,8 +230,16 @@ func TestNewsServiceDoesNotReturnSourceImagesWhenUploadFails(t *testing.T) {
 		client: external.New(time.Second, 0, 0, 1000), uploader: uploader,
 		bucket: "news-images", folder: "news", publicBaseURL: "https://cdn.example.com",
 	}
-	if _, err := service.List(context.Background(), "truckersmp", 10); err == nil {
-		t.Fatal("expected image upload error")
+
+	items, err := service.List(context.Background(), "truckersmp", 10)
+	if err != nil {
+		t.Fatalf("mirror failure must not fail the whole source: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(items))
+	}
+	if !strings.Contains(items[0].Content, server.URL+"/image.png") {
+		t.Fatalf("original image URL must be kept on mirror failure: %s", items[0].Content)
 	}
 	for _, path := range uploader.temporaryPaths() {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
