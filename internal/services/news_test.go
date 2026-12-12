@@ -12,6 +12,7 @@ import (
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/models"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/repositories"
 )
 
 // memoryNewsStore 是 newsStore 的内存测试替身。
@@ -48,6 +49,19 @@ func (m *memoryNewsStore) NewsList(_ context.Context, source string, limit int) 
 		result = result[:limit]
 	}
 	return result, nil
+}
+
+func (m *memoryNewsStore) UpdateNewsArticleImages(_ context.Context, update repositories.NewsImageUpdate) error {
+	for _, list := range m.items {
+		for i := range list {
+			if list[i].ID == update.ID {
+				list[i].Image = update.Image
+				list[i].Content = update.Content
+				return nil
+			}
+		}
+	}
+	return nil
 }
 
 func (m *memoryNewsStore) NewsIDs(_ context.Context) (map[string]bool, error) {

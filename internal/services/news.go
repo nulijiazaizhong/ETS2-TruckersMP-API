@@ -20,6 +20,7 @@ import (
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/clients/external"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/config"
 	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/models"
+	"github.com/nulijiazaizhong/ETS2-TruckersMP-API/internal/repositories"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -46,6 +47,7 @@ type NewsService struct {
 	mirrorMu           sync.Mutex
 	repo               newsStore
 	syncInterval       time.Duration
+	imageBaseHost       string
 }
 
 // newsStore 是资讯持久化所需的存储接口，由 repositories.Repository 实现。
@@ -53,6 +55,7 @@ type newsStore interface {
 	NewsList(ctx context.Context, source string, limit int) ([]models.NewsItem, error)
 	NewsIDs(ctx context.Context) (map[string]bool, error)
 	SaveNewsArticle(ctx context.Context, item models.NewsItem) error
+	UpdateNewsArticleImages(ctx context.Context, update repositories.NewsImageUpdate) error
 }
 
 func NewNewsService(client *external.Client, cacheStore newsCache, store newsStore, syncInterval time.Duration, cfg config.NewsConfig) *NewsService {
@@ -87,6 +90,9 @@ func NewNewsService(client *external.Client, cacheStore newsCache, store newsSto
 		service.images = imageStore
 		cacheDigest := sha256.Sum256([]byte(imageStore.publicBaseURL + "\x00" + imageStore.folder))
 		service.cachePrefix = "news:r2:" + hex.EncodeToString(cacheDigest[:])[:12] + ":"
+		if parsed, parseErr := url.Parse(imageStore.publicBaseURL); parseErr == nil {
+			service.imageBaseHost = parsed.Host
+		}
 		slog.Info("news R2 image mirroring enabled", "bucket", cfg.R2.Bucket, "public_base_url", cfg.R2.PublicBaseURL, "cdn_base_url", cfg.R2.CDNBaseURL, "folder", cfg.R2.ObjectFolder())
 	}
 	return service
@@ -165,6 +171,7 @@ func (s *NewsService) Sync(ctx context.Context) error {
 			}
 		}
 	}
+	s.backfillMirroredImages(ctx)
 	return firstErr
 }
 
@@ -200,7 +207,7 @@ func (s *NewsService) syncSource(ctx context.Context, source config.NewsSourceCo
 		fresh = append(fresh, item)
 	}
 	if len(fresh) == 0 {
-		slog.DebugContext(ctx, "news source up to date", "source", source.Key)
+		slog.InfoContext(ctx, "news source up to date", "source", source.Key)
 		return nil
 	}
 	slog.InfoContext(ctx, "news articles synced", "source", source.Key, "new", len(fresh))
@@ -210,6 +217,85 @@ func (s *NewsService) syncSource(ctx context.Context, source config.NewsSourceCo
 	}
 	s.dispatchNewItems(ctx, source.Key, freshIDs)
 	return nil
+}
+
+// backfillMirroredImages 扫描库中仍指向源站的图片（封面或正文 <img>），
+// 重试镜像到 R2 并原地更新文章。用于修复入库时镜像失败、之后源站恢复的场景。
+// newsContentHasExternalImage 判断正文中是否仍有指向非镜像主机的 <img>。
+func newsContentHasExternalImage(content, baseHost string) bool {
+	if content == "" || baseHost == "" {
+		return false
+	}
+	for {
+		idx := strings.Index(content, "<img")
+		if idx < 0 {
+			return false
+		}
+		rest := content[idx:]
+		end := strings.Index(rest, ">")
+		if end < 0 {
+			end = len(rest)
+		}
+		tag := rest[:end]
+		if srcIdx := strings.Index(tag, "src="); srcIdx >= 0 {
+			quoted := tag[srcIdx+4:]
+			if len(quoted) > 0 && (quoted[0] == 0x22 || quoted[0] == 0x27) {
+				quoted = quoted[1:]
+				if qEnd := strings.IndexAny(quoted, "'\""); qEnd >= 0 {
+					quoted = quoted[:qEnd]
+				}
+			}
+			if quoted != "" && !strings.Contains(quoted, baseHost) {
+				return true
+			}
+		}
+		content = rest[end:]
+	}
+}
+
+func (s *NewsService) backfillMirroredImages(ctx context.Context) {
+	if s.images == nil || s.repo == nil || s.imageBaseHost == "" {
+		return
+	}
+	items, err := s.repo.NewsList(ctx, "", 0)
+	if err != nil {
+		slog.WarnContext(ctx, "backfill: load news articles failed", "error", err)
+		return
+	}
+	updated := 0
+	for i := range items {
+		item := items[i]
+		changed := false
+		if item.Image != "" && !strings.Contains(item.Image, s.imageBaseHost) {
+			one := []models.NewsItem{item}
+			s.mirrorImages(ctx, one)
+			if one[0].Image != item.Image {
+				item.Image = one[0].Image
+				changed = true
+			}
+		}
+		if newsContentHasExternalImage(item.Content, s.imageBaseHost) {
+			one := []models.NewsItem{item}
+			s.mirrorImages(ctx, one)
+			if one[0].Content != item.Content {
+				item.Content = one[0].Content
+				changed = true
+			}
+		}
+		if !changed {
+			continue
+		}
+		if err := s.repo.UpdateNewsArticleImages(ctx, repositories.NewsImageUpdate{
+			ID: item.ID, Image: item.Image, Content: item.Content,
+		}); err != nil {
+			slog.WarnContext(ctx, "backfill: update article images failed", "id", item.ID, "error", err)
+			continue
+		}
+		updated++
+	}
+	if updated > 0 {
+		slog.InfoContext(ctx, "news article images backfilled", "articles", updated)
+	}
 }
 
 // StartSyncLoop 启动后台定时同步。首次延迟 initialDelay 后执行，之后每 interval 一次。

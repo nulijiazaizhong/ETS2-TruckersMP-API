@@ -86,6 +86,20 @@ func (r *Repository) SaveNewsArticle(ctx context.Context, item models.NewsItem) 
 	return err
 }
 
+// NewsImageUpdate 描述一次图片地址回填。
+type NewsImageUpdate struct {
+	ID      string
+	Image   string
+	Content string
+}
+
+// UpdateNewsArticleImages 回填文章封面与正文中的镜像后图片地址。
+func (r *Repository) UpdateNewsArticleImages(ctx context.Context, update NewsImageUpdate) error {
+	_, err := r.Pool.Exec(ctx, `UPDATE news_article SET image=$2, content=$3, updated_at=now() WHERE id=$1`,
+		update.ID, update.Image, update.Content)
+	return err
+}
+
 func decodeNewsCategories(data []byte) []string {
 	if len(data) == 0 {
 		return []string{}
