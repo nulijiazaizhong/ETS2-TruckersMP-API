@@ -49,6 +49,8 @@ services:
   api:
     build: .
     restart: unless-stopped
+    ulimits:
+      core: 0
     depends_on:
       postgres:
         condition: service_healthy
