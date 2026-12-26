@@ -20,7 +20,7 @@ tags:
   - {name: Player, description: 玩家资料、里程与排行榜}
   - {name: Server, description: TruckersMP 服务器}
   - {name: Traffic, description: TruckersMP 游戏内路况}
-  - {name: VTC, description: 车队与成员}
+  - {name: VTC, description: 车队资料、新闻、角色、成员、活动与合作伙伴}
   - {name: Events, description: TruckersMP 官方活动、车位和用户活动}
   - {name: Map, description: 在线玩家、标点和历史轨迹}
   - {name: DLC, description: Steam DLC}
@@ -230,13 +230,39 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "502": {$ref: "#/components/responses/UpstreamError"}
+  /api/v1/vtc/list:
+    get:
+      tags: [VTC]
+      summary: 最新、精选和封面精选车队
+      operationId: listVTCs
+      responses:
+        "200":
+          description: 三组车队摘要。上游查询失败时业务码为 500。
+          content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {oneOf: [{$ref: "#/components/schemas/VTCCollection"}, {type: 'null'}]}}}]}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/vtc/info:
     get:
       tags: [VTC]
-      summary: VTC 详情
-      description: 数据超过 24 小时时重新同步，上游失败时允许返回已有旧数据。
+      summary: 车队资料与组合查询
+      description: |
+        默认返回车队资料。include 可选择多类列表，详情 ID 可独立使用或与列表组合。
+        例如 /api/v1/vtc/info?vtcId=87113&include=roles,members&memberId=502052。
+        选中的空列表返回 []。任一查询失败时 data 为 null。资料超过 24 小时重新同步，上游故障时可使用已有资料。
       operationId: getVTCInfo
-      parameters: [{$ref: "#/components/parameters/VtcID"}]
+      parameters:
+        - {$ref: "#/components/parameters/VtcID"}
+        - name: include
+          in: query
+          description: 逗号分隔，all 包含新闻、角色、成员、主办活动、参加活动、合作伙伴六类列表。
+          style: form
+          explode: false
+          schema: {type: array, items: {type: string, enum: [all, news, roles, members, events, attending, partners]}}
+          example: [news, events]
+        - {name: newsId, in: query, description: 新闻 ID，返回 article 含正文, schema: {type: integer, minimum: 1}}
+        - {name: roleId, in: query, description: 角色 ID，返回 role, schema: {type: integer, minimum: 1}}
+        - {name: memberId, in: query, description: 成员列表中的 memberId，返回 member, schema: {type: integer, minimum: 1}}
+        - {name: eventId, in: query, description: 车队主办活动 ID，返回 event, schema: {type: integer, minimum: 1}}
       responses:
         "200": {$ref: "#/components/responses/VtcSuccess"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -496,8 +522,8 @@ components:
       description: 游戏内服务器时间
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/ServerTime"}}}]}}}
     VtcSuccess:
-      description: VTC 详情。VTC 不存在时业务码为 10002，上游查询失败时业务码为 500，均返回 HTTP 200。
-      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {$ref: "#/components/schemas/VTC"}}}]}}}
+      description: VTC 资料与所选数据。车队或指定资源不存在时业务码为 10002，上游查询失败时业务码为 500，均返回 HTTP 200。
+      content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {oneOf: [{$ref: "#/components/schemas/VTCDetails"}, {type: 'null'}]}}}]}}}
     VtcMembersSuccess:
       description: VTC 成员数组。VTC 不存在时业务码为 10002，上游查询失败时业务码为 500，均返回 HTTP 200。
       content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Response"}, {type: object, properties: {data: {type: array, items: {$ref: "#/components/schemas/VTCMember"}}}}]}}}
@@ -665,26 +691,100 @@ components:
       required: [gameTime]
       properties:
         gameTime: {type: string, format: date-time, description: 上游 game_time 分钟数转换后的 UTC 时间}
+    VTCCollection:
+      type: object
+      required: [recent, featured, featuredCover]
+      properties:
+        recent: {type: array, items: {$ref: "#/components/schemas/VTC"}, description: 最近创建}
+        featured: {type: array, items: {$ref: "#/components/schemas/VTC"}, description: 随机精选}
+        featuredCover: {type: array, items: {$ref: "#/components/schemas/VTC"}, description: 带封面的随机精选}
     VTC:
       type: object
+      description: 车队摘要中的图片地址和 Markdown 资料可能为空字符串。
       properties:
         vtcId: {type: integer}
         name: {type: string}
         level: {type: integer, enum: [1, 2, 3], description: 1 普通、2 橙名、3 红名}
         ownerTmpId: {type: integer}
+        ownerUsername: {type: string}
+        slogan: {type: string}
+        tag: {type: string}
         logoUrl: {type: string}
         coverUrl: {type: string}
+        information: {type: string, description: 车队介绍 Markdown}
+        rules: {type: string, description: 车队规则 Markdown}
+        requirements: {type: string, description: 入队要求 Markdown}
+        website: {type: [string, 'null']}
+        socials: {type: object, additionalProperties: {type: [string, 'null']}, description: 社交平台名称到链接的映射}
+        games: {type: object, properties: {ats: {type: boolean}, ets: {type: boolean}}}
+        dlcs: {type: [object, 'null'], additionalProperties: {type: string}, description: 所需 DLC 的 ID 到名称的映射}
         memberCount: {type: integer}
+        recruitment: {type: string, description: 招募状态}
+        language: {type: string}
+        languages: {type: [array, 'null'], items: {type: string}}
+        verified: {type: boolean}
+        validated: {type: boolean}
         createTime: {$ref: "#/components/schemas/DateTime"}
+    VTCDetails:
+      allOf:
+        - $ref: "#/components/schemas/VTC"
+        - type: object
+          properties:
+            news: {type: array, items: {$ref: "#/components/schemas/VTCNews"}}
+            roles: {type: array, items: {$ref: "#/components/schemas/VTCRole"}}
+            members: {type: array, items: {$ref: "#/components/schemas/VTCMember"}}
+            events: {type: array, items: {$ref: "#/components/schemas/Event"}, description: 主办活动}
+            attending: {type: array, items: {$ref: "#/components/schemas/Event"}, description: 参加的活动}
+            partners: {type: array, items: {$ref: "#/components/schemas/VTCPartnership"}}
+            pendingRequestsCount: {type: integer, description: 选择 partners 时返回待处理的合作请求数}
+            article: {$ref: "#/components/schemas/VTCNews"}
+            role: {$ref: "#/components/schemas/VTCRole"}
+            member: {$ref: "#/components/schemas/VTCMember"}
+            event: {$ref: "#/components/schemas/Event"}
+    VTCNews:
+      type: object
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        contentSummary: {type: string}
+        content: {type: string, description: 指定 newsId 时返回 Markdown 正文}
+        authorId: {type: integer}
+        author: {type: string}
+        pinned: {type: boolean}
+        updatedAt: {$ref: "#/components/schemas/NullableDateTime"}
+        publishedAt: {$ref: "#/components/schemas/NullableDateTime"}
+    VTCRole:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        order: {type: integer}
+        color: {type: string}
+        owner: {type: boolean}
+        createdAt: {$ref: "#/components/schemas/NullableDateTime"}
+        updatedAt: {$ref: "#/components/schemas/NullableDateTime"}
     VTCMember:
       type: object
       properties:
-        tmpId: {type: integer}
-        memberId: {type: integer}
+        tmpId: {type: integer, description: TruckersMP 玩家 ID}
+        memberId: {type: integer, description: 车队成员记录 ID}
         name: {type: string}
+        avatarUrl: {type: string}
+        steamId: {type: string, description: SteamID64}
+        roles: {type: array, items: {$ref: "#/components/schemas/VTCRole"}}
+        roleId: {type: integer}
         role: {type: string}
         isOwner: {type: boolean}
         joinDate: {$ref: "#/components/schemas/NullableDateTime"}
+    VTCPartnership:
+      type: object
+      properties:
+        id: {type: integer}
+        status: {type: string}
+        sender: {$ref: "#/components/schemas/VTC"}
+        receiver: {$ref: "#/components/schemas/VTC"}
+        createdAt: {$ref: "#/components/schemas/NullableDateTime"}
+        updatedAt: {$ref: "#/components/schemas/NullableDateTime"}
     TruckyOnlineStatus:
       type: object
       required: [online]

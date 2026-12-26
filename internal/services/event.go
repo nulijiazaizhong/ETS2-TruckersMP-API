@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -26,7 +25,7 @@ func NewEventService(cacheStore *cache.Cache, tmp *truckersmp.Client, ttl time.D
 }
 
 func (s *EventService) Events(ctx context.Context) (models.EventCollection, error) {
-	return cachedEvent(ctx, s, "events", func() (models.EventCollection, error) {
+	return cachedResult(ctx, s.cache, &s.group, s.ttl, "events", func() (models.EventCollection, error) {
 		source, err := s.tmp.Events(ctx)
 		if err != nil {
 			return models.EventCollection{}, eventError("查询活动列表失败", err)
@@ -36,7 +35,7 @@ func (s *EventService) Events(ctx context.Context) (models.EventCollection, erro
 }
 
 func (s *EventService) Event(ctx context.Context, id int) (models.Event, error) {
-	return cachedEvent(ctx, s, fmt.Sprintf("event:%d", id), func() (models.Event, error) {
+	return cachedResult(ctx, s.cache, &s.group, s.ttl, fmt.Sprintf("event:%d", id), func() (models.Event, error) {
 		source, err := s.tmp.Event(ctx, id)
 		if err != nil {
 			return models.Event{}, eventError("查询活动详情失败", err)
@@ -46,7 +45,7 @@ func (s *EventService) Event(ctx context.Context, id int) (models.Event, error) 
 }
 
 func (s *EventService) Slots(ctx context.Context, id int) ([]models.EventSlot, error) {
-	return cachedEvent(ctx, s, fmt.Sprintf("event:%d:slots", id), func() ([]models.EventSlot, error) {
+	return cachedResult(ctx, s.cache, &s.group, s.ttl, fmt.Sprintf("event:%d:slots", id), func() ([]models.EventSlot, error) {
 		source, err := s.tmp.EventSlots(ctx, id)
 		if err != nil {
 			return nil, eventError("查询活动车位失败", err)
@@ -64,38 +63,13 @@ func (s *EventService) Slots(ctx context.Context, id int) ([]models.EventSlot, e
 }
 
 func (s *EventService) UserEvents(ctx context.Context, id int) ([]models.Event, error) {
-	return cachedEvent(ctx, s, fmt.Sprintf("events:user:%d", id), func() ([]models.Event, error) {
+	return cachedResult(ctx, s.cache, &s.group, s.ttl, fmt.Sprintf("events:user:%d", id), func() ([]models.Event, error) {
 		source, err := s.tmp.UserEvents(ctx, id)
 		if err != nil {
 			return nil, eventError("查询用户活动失败", err)
 		}
 		return convertEvents(source), nil
 	})
-}
-
-func cachedEvent[T any](ctx context.Context, s *EventService, key string, fetch func() (T, error)) (T, error) {
-	var cached T
-	if hit, err := s.cache.GetJSON(ctx, key, &cached); err == nil && hit {
-		return cached, nil
-	}
-	value, err, _ := s.group.Do(key, func() (any, error) {
-		if hit, err := s.cache.GetJSON(ctx, key, &cached); err == nil && hit {
-			return cached, nil
-		}
-		result, err := fetch()
-		if err != nil {
-			return nil, err
-		}
-		if err := s.cache.SetJSON(ctx, key, result, s.ttl); err != nil {
-			slog.WarnContext(ctx, "cache events failed", "error", err)
-		}
-		return result, nil
-	})
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	return value.(T), nil
 }
 
 func eventError(message string, err error) error {
@@ -106,11 +80,7 @@ func eventError(message string, err error) error {
 }
 
 func convertEvents(source []truckersmp.Event) []models.Event {
-	result := make([]models.Event, 0, len(source))
-	for _, item := range source {
-		result = append(result, convertEvent(item))
-	}
-	return result
+	return convertList(source, convertEvent)
 }
 
 func convertEvent(source truckersmp.Event) models.Event {

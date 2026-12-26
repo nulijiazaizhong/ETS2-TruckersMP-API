@@ -119,32 +119,6 @@ type Server struct {
 	AFKEnabled           bool   `json:"afkenabled"`
 }
 
-type VTC struct {
-	ID           int        `json:"id"`
-	Name         string     `json:"name"`
-	OwnerID      int        `json:"owner_id"`
-	Logo         string     `json:"logo"`
-	Cover        string     `json:"cover"`
-	MembersCount int        `json:"members_count"`
-	Verified     bool       `json:"verified"`
-	Validated    bool       `json:"validated"`
-	Created      *Timestamp `json:"created"`
-}
-
-type VTCMember struct {
-	MemberID int        `json:"id"`
-	UserID   int        `json:"user_id"`
-	Username string     `json:"username"`
-	Role     string     `json:"role"`
-	IsOwner  bool       `json:"is_owner"`
-	JoinDate *Timestamp `json:"joinDate"`
-}
-
-type VTCMembers struct {
-	Members      []VTCMember `json:"members"`
-	MembersCount int         `json:"members_count"`
-}
-
 type Version struct {
 	Name                    string `json:"name"`
 	SupportedGameVersion    string `json:"supported_game_version"`

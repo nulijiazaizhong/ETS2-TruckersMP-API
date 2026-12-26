@@ -31,7 +31,7 @@ docker compose up -d --build
 
 服务地址为 `http://localhost:9100`，文档为 `http://localhost:9100/docs`，原始规范为 `http://localhost:9100/docs/openapi.yaml`。
 
-本地开发需自备 PostgreSQL 和 Redis，先执行 `migrations/001_schema.sql` 与 `002_data.sql`：
+本地开发需自备 PostgreSQL 和 Redis，空库按文件名顺序执行 `migrations/` 下的 SQL。已有数据库升级 VTC 功能时，先执行 `migrations/009_vtc_profile.sql`，再启动新版服务。该迁移为 `game_vtc` 新增 `profile` 列，旧记录在首次查询时补全资料。
 
 ```bash
 go run ./cmd/server
@@ -74,8 +74,9 @@ curl --get --data-urlencode "text=Dangerous driving" \
 | `GET /server/list` | 服务器与近 24 小时人数历史 |
 | `GET /server/info?serverId=` | 单个服务器 |
 | `GET /server/time` | TruckersMP 游戏内服务器时间 |
-| `GET /vtc/info?vtcId=` | VTC 信息 |
-| `GET /vtc/memberAll?vtcId=` | VTC 成员 |
+| `GET /vtc/list` | 最新、精选、封面精选车队 |
+| `GET /vtc/info?vtcId=` | 车队资料，可组合新闻、角色、成员、活动和合作伙伴 |
+| `GET /vtc/memberAll?vtcId=` | 直接返回成员数组，与车队详情的 `members` 共用缓存 |
 | `GET /events` | 精选、今日、正在进行和即将开始的活动 |
 | `GET /events/{id}` | 活动详情与报名名单 |
 | `GET /events/{id}/slots` | 活动车位及申请车队 |
@@ -92,6 +93,28 @@ curl --get --data-urlencode "text=Dangerous driving" \
 | `GET /ready` | PostgreSQL 与 Redis 就绪检查 |
 
 完整参数和模型见 OpenAPI 文档。
+
+## VTC 组合查询
+
+三个入口覆盖 [TruckersMP Virtual Trucking Companies](https://docs.truckersmp.com/web-api/) 的 12 项查询。`/vtc/list` 返回 `recent`、`featured`、`featuredCover` 三组摘要。取其中的 `vtcId` 调用 `/vtc/info`，默认返回车队资料，包括招募状态、语言、游戏、DLC、规则及社交链接。
+
+```bash
+curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&include=all"
+curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&include=news,events&newsId=67877&eventId=34889"
+```
+
+`include` 接受逗号分隔的列表名，`all` 选取下表六类列表。详情参数可独立使用或同时传入，响应字段与车队资料同级。所有 ID 均为正整数。
+
+| `include` 选项 | 列表内容 | 详情参数 → 响应字段 |
+| --- | --- | --- |
+| `news` | 新闻摘要 | `newsId` → `article`，含 Markdown 正文 |
+| `roles` | 角色 | `roleId` → `role` |
+| `members` | 成员 | `memberId` → `member`，取成员记录的 `memberId`，`tmpId` 为玩家 ID |
+| `events` | 主办活动 | `eventId` → `event`，含报名详情 |
+| `attending` | 参加的活动 | — |
+| `partners` | 合作关系及 `pendingRequestsCount` | — |
+
+各项独立缓存，默认车队资料 24 小时、活动 1 分钟、其他数据 10 分钟。已选列表无记录时返回 `[]`。参数错误返回 HTTP 400。任一所选项查询失败时 `data` 为 `null`，车队或指定资源不存在返回业务码 `10002`，上游查询失败且无可用数据返回 `500`，两者均使用 HTTP 200。
 
 ## 官方资讯
 

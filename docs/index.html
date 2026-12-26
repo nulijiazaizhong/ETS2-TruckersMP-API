@@ -102,10 +102,23 @@ curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&a
   </section>
 
   <section id="vtc-info">
-    <h2>VTC 详情</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/info</code></p>
-    <table><thead><tr><th>名称</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>vtcId</code></td><td class="required">是</td><td>integer ≥ 1</td><td>VTC ID</td></tr></tbody></table>
-    <p>响应为 <a href="#model-vtc">VTC</a>。数据超过 24 小时时重新同步；不存在时返回 HTTP 404、业务 code 10002。</p><pre>curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=1"</pre>
-    <h2>VTC 全部成员</h2><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/memberAll</code></p><p>参数同 VTC 详情。响应为 <a href="#model-vtc-member">VTCMember</a> 数组，Redis 缓存 10 分钟。</p><pre>curl "http://127.0.0.1:9100/api/v1/vtc/memberAll?vtcId=1"</pre>
+    <h2>VTC 车队</h2>
+    <h3>车队列表</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/list</code></p>
+    <p>返回 <code>recent</code>（最新）、<code>featured</code>（精选）和 <code>featuredCover</code>（封面精选）三组车队摘要。取其中的 <code>vtcId</code> 查询详情。</p>
+    <h3>车队组合查询</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/info</code></p>
+    <p>只传 <code>vtcId</code> 时返回 <a href="#model-vtc">车队资料</a>。可同时传入列表选项和多个详情 ID，结果直接追加到 <code>data</code>。所有 ID 均为正整数。</p>
+    <table><thead><tr><th>参数</th><th>必填</th><th>用途与响应字段</th></tr></thead><tbody>
+      <tr><td><code>vtcId</code></td><td class="required">是</td><td>车队 ID</td></tr>
+      <tr><td><code>include</code></td><td>否</td><td>逗号分隔，可选 news（新闻摘要）、roles（角色）、members（成员）、events（主办活动）、attending（参加活动）、partners（合作关系及 pendingRequestsCount）。all 一次取六类列表。</td></tr>
+      <tr><td><code>newsId</code></td><td>否</td><td>news[].id → article，含 Markdown 正文</td></tr>
+      <tr><td><code>roleId</code></td><td>否</td><td>roles[].id → role</td></tr>
+      <tr><td><code>memberId</code></td><td>否</td><td>members[].memberId → member。tmpId 是玩家 ID。</td></tr>
+      <tr><td><code>eventId</code></td><td>否</td><td>events[].id → event，含报名详情</td></tr>
+    </tbody></table>
+    <pre>curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&amp;include=all"
+curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&amp;include=roles,members&amp;memberId=502052"</pre>
+    <p>请求的列表为空时返回 []。参数错误返回 HTTP 400。车队或指定资源不存在时返回 HTTP 200、业务码 10002，上游失败且无可用数据时业务码为 500。任一所选项失败时 data 为 null。</p>
+    <h3>VTC 全部成员</h3><p><span class="get">GET</span><code class="endpoint">/api/v1/vtc/memberAll?vtcId=87113</code></p><p>直接返回 <a href="#model-vtc-member">VTCMember</a> 数组。各项独立缓存，默认车队资料 24 小时、活动 1 分钟、其他数据 10 分钟。</p>
   </section>
 
   <section id="events">
@@ -169,8 +182,8 @@ curl "http://127.0.0.1:9100/api/v1/statistics/mileageRankingList?rankingType=2&a
     <div id="model-mileage"><h3>PlayerMileage</h3><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>tmpId</code> / <code>tmpName</code></td><td>integer / string</td><td>玩家 ID / 名称</td></tr><tr><td><code>serverId</code></td><td>integer</td><td>最后所在服务器</td></tr><tr><td><code>axisX</code> / <code>axisY</code></td><td>integer</td><td>最后坐标</td></tr><tr><td><code>heading</code></td><td>number</td><td>航向</td></tr><tr><td><code>distance</code> / <code>todayDistance</code></td><td>integer int64</td><td>累计 / 今日里程（米）</td></tr><tr><td><code>lastOnlineTime</code></td><td>string</td><td>最后在线时间</td></tr></tbody></table></div>
     <div id="model-ranking"><h3>MileageRanking</h3><p><code>tmpId: integer</code>、<code>tmpName: string</code>、<code>distance: integer(int64，米)</code>、<code>ranking: integer</code>。</p></div>
     <div id="model-server"><h3>Server 与 PlayerHistory</h3><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>serverId</code></td><td>integer</td><td>服务器 ID</td></tr><tr><td><code>serverIp</code> / <code>serverPort</code></td><td>string / integer</td><td>连接地址 / 端口</td></tr><tr><td><code>serverName</code> / <code>shortName</code></td><td>string</td><td>名称 / 短名称</td></tr><tr><td><code>isOnline</code></td><td>boolean</td><td>是否在线</td></tr><tr><td><code>playerCount</code> / <code>queueCount</code> / <code>maxPlayer</code></td><td>integer</td><td>当前玩家 / 排队 / 最大玩家数</td></tr><tr><td><code>speedLimiterEnable</code> / <code>collisionsEnable</code></td><td>boolean</td><td>限速 / 碰撞是否启用</td></tr><tr><td><code>policeCarEnable</code> / <code>afkEnable</code></td><td>boolean</td><td>警车 / AFK 检测是否启用</td></tr><tr><td><code>updateTime</code></td><td>string</td><td>数据更新时间</td></tr><tr><td><code>playerHistory</code></td><td>PlayerHistory[]</td><td>人数历史；每项含 <code>playerCount</code> 和 <code>updateTime</code></td></tr></tbody></table></div>
-    <div id="model-vtc"><h3>VTC</h3><p><code>vtcId: integer</code>、<code>name: string</code>、<code>level: integer</code>（1 普通 / 2 橙名 / 3 红名）、<code>ownerTmpId: integer</code>、<code>logoUrl: string</code>、<code>coverUrl: string</code>、<code>memberCount: integer</code>、<code>createTime: string</code>。</p></div>
-    <div id="model-vtc-member"><h3>VTCMember 与 VTCHistory</h3><p><strong>VTCMember：</strong><code>tmpId</code>、<code>memberId</code>、<code>name</code>、<code>role</code>、<code>isOwner</code>、<code>joinDate(string|null)</code>。</p><p><strong>VTCHistory：</strong><code>vtcId</code>、<code>vtcName</code>、<code>joinDate(string|null)</code>、<code>quitDate(string|null)</code>。</p></div>
+    <div id="model-vtc"><h3>VTC</h3><p><code>vtcId: integer</code>、<code>name: string</code>、<code>level: integer</code>（1 普通 / 2 橙名 / 3 红名）、<code>ownerTmpId: integer</code>、<code>logoUrl: string</code>、<code>coverUrl: string</code>、<code>memberCount: integer</code>、<code>createTime: string</code>。另含车主名、标语、标签、车队介绍、规则、入队要求、官网、社交链接、游戏、DLC、招募状态、语言及认证状态。完整字段见 <a href="/docs/openapi.yaml">OpenAPI</a>。</p></div>
+    <div id="model-vtc-member"><h3>VTCMember 与 VTCHistory</h3><p><strong>VTCMember：</strong><code>tmpId</code>、<code>memberId</code>、<code>name</code>、<code>avatarUrl</code>、<code>steamId</code>（64 位 ID 字符串）、<code>roleId</code>、<code>role</code>、<code>roles</code>、<code>isOwner</code>、<code>joinDate(string|null)</code>。</p><p><strong>VTCHistory：</strong><code>vtcId</code>、<code>vtcName</code>、<code>joinDate(string|null)</code>、<code>quitDate(string|null)</code>。</p></div>
     <div id="model-online-player"><h3>OnlinePlayer</h3><p><code>tmpId</code>、<code>tmpName</code>、<code>serverPlayerId</code>、<code>serverId</code>、<code>axisX</code>、<code>axisY</code>、<code>heading(number)</code>、<code>updateTime(string)</code>。</p></div>
     <div id="model-history-point"><h3>PlayerHistoryPoint</h3><p><code>tmpId</code>、<code>serverId</code>、<code>axisX</code>、<code>axisY</code>、<code>heading(number)</code>、<code>distance(integer，本次移动米数)</code>、<code>updateTime(string)</code>。</p></div>
     <div id="model-marker"><h3>MapMarker</h3><p><code>id(string)</code>、<code>parentId(string)</code>、<code>name</code>、<code>mapType</code>、<code>type</code>、<code>axisX(number)</code>、<code>axisY(number)</code>、<code>iconUrl(string)</code>。</p></div>

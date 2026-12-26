@@ -57,17 +57,6 @@ func (c *Client) Bans(ctx context.Context, id int) ([]Ban, error) {
 	return result.Response, nil
 }
 
-func (c *Client) VTCMember(ctx context.Context, vtcID, memberID int) (VTCMember, error) {
-	var result envelope[VTCMember]
-	if err := c.http.GetJSON(ctx, fmt.Sprintf("%s/v2/vtc/%d/member/%d", c.baseURL, vtcID, memberID), nil, &result); err != nil {
-		return VTCMember{}, err
-	}
-	if bool(result.Error) {
-		return VTCMember{}, &UpstreamError{Descriptor: result.Descriptor}
-	}
-	return result.Response, nil
-}
-
 func (c *Client) Servers(ctx context.Context) ([]Server, error) {
 	var result envelope[[]Server]
 	if err := c.http.GetJSON(ctx, c.baseURL+"/v2/servers", nil, &result); err != nil {
@@ -75,32 +64,6 @@ func (c *Client) Servers(ctx context.Context) ([]Server, error) {
 	}
 	if bool(result.Error) {
 		return nil, &UpstreamError{Descriptor: result.Descriptor}
-	}
-	return result.Response, nil
-}
-
-func (c *Client) VTC(ctx context.Context, id int) (VTC, error) {
-	var result envelope[VTC]
-	err := c.http.GetJSON(ctx, fmt.Sprintf("%s/v2/vtc/%d", c.baseURL, id), nil, &result)
-	if isStatus(err, http.StatusNotFound) || strings.Contains(errorText(err), "Page not found") {
-		return VTC{}, ErrVTCNotFound
-	}
-	if err != nil {
-		return VTC{}, err
-	}
-	if bool(result.Error) {
-		return VTC{}, &UpstreamError{Descriptor: result.Descriptor}
-	}
-	return result.Response, nil
-}
-
-func (c *Client) VTCMembers(ctx context.Context, id int) (VTCMembers, error) {
-	var result envelope[VTCMembers]
-	if err := c.http.GetJSON(ctx, fmt.Sprintf("%s/v2/vtc/%d/members", c.baseURL, id), nil, &result); err != nil {
-		return VTCMembers{}, err
-	}
-	if bool(result.Error) {
-		return VTCMembers{}, &UpstreamError{Descriptor: result.Descriptor}
 	}
 	return result.Response, nil
 }
