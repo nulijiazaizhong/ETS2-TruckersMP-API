@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,37 +18,38 @@ type StatRecord struct {
 	TotalMS     int64
 }
 
-// UpsertRequestStats 按 小时+路径+状态类别 累加写入聚合统计。
+func mergeRequestStats(records []StatRecord) []StatRecord {
+	type statKey struct {
+		hour  time.Time
+		path  string
+		class int
+	}
+	index := make(map[statKey]int, len(records))
+	merged := make([]StatRecord, 0, len(records))
+	for _, item := range records {
+		item.Hour = item.Hour.UTC().Truncate(time.Hour)
+		key := statKey{item.Hour, item.Path, item.StatusClass}
+		if i, ok := index[key]; ok {
+			merged[i].Requests += item.Requests
+			merged[i].TotalMS += item.TotalMS
+			continue
+		}
+		index[key] = len(merged)
+		merged = append(merged, item)
+	}
+	// 并发批次按相同的主键顺序获取行锁，降低死锁风险。
+	slices.SortFunc(merged, func(a, b StatRecord) int {
+		return cmp.Or(a.Hour.Compare(b.Hour), strings.Compare(a.Path, b.Path), cmp.Compare(a.StatusClass, b.StatusClass))
+	})
+	return merged
+}
+
+// UpsertRequestStats 按 UTC 小时、路径和状态类别累加请求数与总耗时。
 func (r *Repository) UpsertRequestStats(ctx context.Context, records []StatRecord) error {
 	if len(records) == 0 {
 		return nil
 	}
-	// 先按 小时+路径+状态类别 合并批次内的重复项：
-	// PostgreSQL 的 INSERT ... ON CONFLICT 不允许同一语句影响同一行两次。
-	type aggKey struct {
-		hour time.Time
-		path string
-		class int
-	}
-	agg := make(map[aggKey]*StatRecord, len(records))
-	order := make([]aggKey, 0, len(records))
-	for _, item := range records {
-		key := aggKey{hour: item.Hour.UTC(), path: item.Path, class: item.StatusClass}
-		if existing, ok := agg[key]; ok {
-			existing.Requests += item.Requests
-			existing.TotalMS += item.TotalMS
-			continue
-		}
-		copyItem := item
-		copyItem.Hour = key.hour
-		agg[key] = &copyItem
-		order = append(order, key)
-	}
-	merged := make([]StatRecord, 0, len(order))
-	for _, key := range order {
-		merged = append(merged, *agg[key])
-	}
-	records = merged
+	records = mergeRequestStats(records)
 
 	var values strings.Builder
 	args := make([]any, 0, len(records)*5)
@@ -64,7 +67,7 @@ func (r *Repository) UpsertRequestStats(ctx context.Context, records []StatRecor
 			values.WriteString(strconv.Itoa(base + n))
 		}
 		values.WriteByte(')')
-		args = append(args, item.Hour.UTC(), item.Path, item.StatusClass, item.Requests, item.TotalMS)
+		args = append(args, item.Hour, item.Path, item.StatusClass, item.Requests, item.TotalMS)
 	}
 	query := `INSERT INTO request_stat (hour,path,status_class,requests,total_ms) VALUES ` +
 		values.String() + `
@@ -142,50 +145,34 @@ type StatEndpointCount struct {
 	AvgMS    float64 `json:"avgMs"`
 }
 
-func (r *Repository) StatEndpointCounts(ctx context.Context, since time.Time) ([]StatEndpointCount, error) {
+// StatSummary 在同一条 SQL 的快照中计算接口统计和状态分布。
+func (r *Repository) StatSummary(ctx context.Context, since time.Time) ([]StatEndpointCount, map[int]int64, error) {
 	rows, err := r.Pool.Query(ctx, `
-		SELECT path,
-			SUM(requests),
+		SELECT COALESCE(path, ''), status_class, SUM(requests),
 			SUM(CASE WHEN status_class>=4 THEN requests ELSE 0 END),
-			ROUND(SUM(total_ms)::numeric / NULLIF(SUM(requests),0), 1)
-		FROM request_stat WHERE hour>=$1 GROUP BY path ORDER BY SUM(requests) DESC`, since)
+			COALESCE(ROUND(SUM(total_ms)::numeric / NULLIF(SUM(requests),0), 1), 0)
+		FROM request_stat WHERE hour>=$1
+		GROUP BY GROUPING SETS ((path), (status_class))
+		ORDER BY SUM(requests) DESC`, since)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	result := make([]StatEndpointCount, 0)
+	endpoints := make([]StatEndpointCount, 0)
+	counts := make(map[int]int64)
 	for rows.Next() {
 		var item StatEndpointCount
-		var avg *float64
-		if err := rows.Scan(&item.Path, &item.Requests, &item.Errors, &avg); err != nil {
-			return nil, err
+		var class *int
+		if err := rows.Scan(&item.Path, &class, &item.Requests, &item.Errors, &item.AvgMS); err != nil {
+			return nil, nil, err
 		}
-		if avg != nil {
-			item.AvgMS = *avg
+		if class != nil {
+			counts[*class] = item.Requests
+		} else {
+			endpoints = append(endpoints, item)
 		}
-		result = append(result, item)
 	}
-	return result, rows.Err()
-}
-
-// StatStatusCounts 返回状态类别（2/3/4/5）分布。
-func (r *Repository) StatStatusCounts(ctx context.Context, since time.Time) (map[int]int64, error) {
-	rows, err := r.Pool.Query(ctx, `
-		SELECT status_class, SUM(requests) FROM request_stat WHERE hour>=$1 GROUP BY status_class`, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make(map[int]int64)
-	for rows.Next() {
-		var class int
-		var count int64
-		if err := rows.Scan(&class, &count); err != nil {
-			return nil, err
-		}
-		result[class] = count
-	}
-	return result, rows.Err()
+	return endpoints, counts, rows.Err()
 }
 
 // StatHourlyPoint 是一个小时的请求量与错误量。

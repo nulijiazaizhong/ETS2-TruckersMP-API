@@ -17,8 +17,7 @@ import (
 var statsFiles embed.FS
 
 type StatsReader interface {
-	StatEndpointCounts(ctx context.Context, since time.Time) ([]repositories.StatEndpointCount, error)
-	StatStatusCounts(ctx context.Context, since time.Time) (map[int]int64, error)
+	StatSummary(ctx context.Context, since time.Time) ([]repositories.StatEndpointCount, map[int]int64, error)
 	StatHourlyTrend(ctx context.Context, since time.Time) ([]repositories.StatHourlyPoint, error)
 	RecentRequests(ctx context.Context, limit int) ([]repositories.RecentRequest, error)
 }
@@ -56,12 +55,7 @@ func sinceHours(c *gin.Context) time.Time {
 // Summary 返回接口维度统计与状态码分布。
 func (h *StatsHandler) Summary(c *gin.Context) {
 	since := sinceHours(c)
-	endpoints, err := h.repo.StatEndpointCounts(c.Request.Context(), since)
-	if err != nil {
-		Fail(c, err)
-		return
-	}
-	counts, err := h.repo.StatStatusCounts(c.Request.Context(), since)
+	endpoints, counts, err := h.repo.StatSummary(c.Request.Context(), since)
 	if err != nil {
 		Fail(c, err)
 		return
