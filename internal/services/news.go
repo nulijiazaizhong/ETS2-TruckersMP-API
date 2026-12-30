@@ -186,16 +186,17 @@ func (s *NewsService) syncSource(ctx context.Context, source config.NewsSourceCo
 	if err != nil {
 		return fmt.Errorf("load existing news ids: %w", err)
 	}
+	mirrorCtx, stop := context.WithTimeout(ctx, s.imageMirrorTimeout)
+	defer stop()
 	var fresh []models.NewsItem
 	for i := range items {
 		item := items[i]
 		if known[item.ID] {
 			continue
 		}
-		if s.images != nil {
-			one := []models.NewsItem{item}
-			s.mirrorImages(ctx, one)
-			item = one[0]
+		if (s.images != nil || item.Source == "scs") && mirrorCtx.Err() == nil {
+			s.mirrorImages(mirrorCtx, items[i:i+1])
+			item = items[i]
 		}
 		if item.ArticleURL == "" && item.ShareURL == "" {
 			item.ArticleURL, item.ShareURL = newsBlogURLs(s.blogBaseURL, item.Slug)
@@ -254,21 +255,45 @@ func newsContentHasExternalImage(content, imagePrefix string) bool {
 }
 
 func (s *NewsService) backfillMirroredImages(ctx context.Context) {
-	if s.images == nil || s.repo == nil || s.imagePrefix == "" {
+	if s.repo == nil {
 		return
 	}
-	items, err := s.repo.NewsList(ctx, "", 0)
+	source := ""
+	if s.images == nil {
+		source = "scs"
+	}
+	items, err := s.repo.NewsList(ctx, source, 0)
 	if err != nil {
 		slog.WarnContext(ctx, "backfill: load news articles failed", "error", err)
 		return
 	}
+	// 旧封面的选图依赖正文里的 Blogger 原图链接，选定之前不能覆盖这些地址。
+	pending, err := s.repo.PendingSCSCovers(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "backfill: load pending SCS covers failed", "error", err)
+		return
+	}
+	waitForCover := make(map[string]bool, len(pending))
+	for _, item := range pending {
+		waitForCover[item.ID] = true
+	}
+	mirrorCtx, cancel := context.WithTimeout(ctx, s.imageMirrorTimeout)
+	defer cancel()
 	updated := 0
 	for i := range items {
+		if mirrorCtx.Err() != nil {
+			break
+		}
 		item := items[i]
-		if (item.Image == "" || s.isMirrored(item.Image)) && !newsContentHasExternalImage(item.Content, s.imagePrefix) {
+		if waitForCover[item.ID] {
 			continue
 		}
-		s.mirrorImages(ctx, items[i:i+1])
+		scsImages := item.Source == "scs" && (strings.Contains(item.Content, "blogger.googleusercontent.com/") || strings.Contains(item.Content, ".bp.blogspot.com/"))
+		externalCover := item.Image != "" && !s.isMirrored(item.Image)
+		if !scsImages && (s.images == nil || !externalCover && !newsContentHasExternalImage(item.Content, s.imagePrefix)) {
+			continue
+		}
+		s.mirrorImages(mirrorCtx, items[i:i+1])
 		if items[i].Image == item.Image && items[i].Content == item.Content {
 			continue
 		}

@@ -120,7 +120,9 @@ curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&include=news,events&news
 
 `/api/v1/news/list` 支持 `source=scs|truckersmp` 和 `limit=1..100`，从数据库按发布时间倒序读取。后台同步 SCS 的 Blogger JSON 和 TruckersMP 的博客 RSS，可通过 `HTTPS_PROXY` 配置代理。
 
-SCS 的 `image` 优先采用原始宽度至少 1280 像素、宽高比在 1.6 到 2.0 之间且最接近 16:9 的配图。原图链接优先于预览图。缺少合适的横图时，依次回退到第一张可用的 Blogger 原图、正文预览图和订阅缩略图。正文保留预览尺寸。
+SCS 的 `image` 优先采用原始宽度至少 1280 像素、宽高比在 1.6 到 2.0 之间且最接近 16:9 的配图。原图链接优先于预览图。缺少合适的横图时，依次回退到第一张可用的 Blogger 原图、正文预览图和订阅缩略图。
+
+SCS 正文中带有 Blogger 原图链接的配图使用 `img[src]` 懒加载最长边约 960 像素的预览图，`a[href]` 指向点击放大时使用的原图。较小的原图直接复用。启用 R2 后两种尺寸分别转存，历史文章从已存 HTML 的原图链接分批回填，预览图转存失败时保留旧图。已完成的图片会跳过，失败的地址在冷却后重试。默认拉取最近 62 篇 SCS 文章，以覆盖博客现有文章。
 
 **已有数据库升级前需执行 `migrations/010_news_cover.sql`**。下次 SCS 同步成功后自动回填历史封面，订阅范围外的文章按已存正文中的 Blogger 链接估计图片尺寸。启用 R2 时，转存失败会保留旧封面并在后续同步中重试。回填不会触发博客建文。
 
@@ -136,7 +138,7 @@ docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USE
 
 可选的 `NEWS_R2_CDN_BASE_URL` 用于给 Astro_Momo 返回 CDN 图片地址，配置后优先于 `NEWS_R2_PUBLIC_BASE_URL`，留空则回退到后者；上传始终使用 R2 S3 端点，不经过 CDN。`NEWS_R2_FOLDER` 用于区分同一 Bucket 中的内容，支持 `astro-momo/news` 等多级目录，默认为 `news`，对象路径为 `<folder>/<图片内容哈希>.<扩展名>`。CDN 和 R2 公开域名都应指向 Bucket 根目录，存储目录会由接口自动追加。
 
-`NEWS_R2_MIRROR_TIMEOUT` 控制图片下载与上传的总超时，默认为 `5m`，与 Feed 抓取的 20 秒超时相互独立。启用 R2 时，HTTP 写超时会自动设置为镜像超时加 30 秒，避免镜像期间连接提前断开。
+`NEWS_R2_MIRROR_TIMEOUT` 默认为 `5m`。每个来源的新文章、历史封面和正文回填分别限时，单批到时后在下次同步继续。大批历史图片可能需要多轮同步。每个来源的订阅抓取单独限时 20 秒。
 
 对象按图片内容哈希命名并去重，下载的临时文件在上传结束后立即删除。新文章的图片转存失败时会暂时保留源站 URL，后台定期重试。五项必需配置必须同时填写，全部留空则关闭转存。
 

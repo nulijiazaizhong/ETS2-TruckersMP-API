@@ -855,7 +855,7 @@ components:
         sourceName: {type: string}
         title: {type: string}
         description: {type: string}
-        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML。转存成功的图片使用 CDN 或 R2 公开地址，失败时保留源站地址。}
+        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML。SCS 正文配图的 img.src 为最长边约 960 像素的预览图，外层 a.href 指向高清原图。转存成功后使用 CDN 或 R2 公开地址，失败时保留可用的旧图或源站地址。}
         image: {type: string, description: 封面 URL。SCS 优先选用接近 16:9 的高清横图。转存成功后使用 CDN 或 R2 公开地址，无封面时为空字符串。}
         link: {type: string, description: 原始资讯地址}
         articleUrl: {type: string, description: Astro_Momo 自动文章地址；未配置 NEWS_BLOG_BASE_URL 时为空字符串}

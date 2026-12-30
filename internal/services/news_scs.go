@@ -39,7 +39,7 @@ func (s *NewsService) backfillSCSCovers(ctx context.Context, feed []models.NewsI
 	var mirrored map[string]string
 	if len(uploads) > 0 {
 		mirrorCtx, cancel := context.WithTimeout(ctx, s.imageMirrorTimeout)
-		mirrored = s.mirrorURLs(mirrorCtx, uploads)
+		mirrored = s.mirrorURLs(mirrorCtx, uploads, nil)
 		cancel()
 	}
 	var firstErr error
@@ -120,6 +120,29 @@ func newsAttr(node *xhtml.Node, key string) string {
 		}
 	}
 	return ""
+}
+
+func scsPreviewURL(original string) string {
+	u, err := url.Parse(original)
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(u.EscapedPath(), "/")
+	if len(parts) < 3 {
+		return ""
+	}
+	size, ok := strings.CutPrefix(parts[len(parts)-2], "s")
+	pixels, err := strconv.Atoi(size)
+	if !ok || err != nil || pixels < 0 {
+		return ""
+	}
+	if pixels > 0 && pixels <= 960 {
+		return original
+	}
+	parts[len(parts)-2] = "s960"
+	u.RawPath = strings.Join(parts, "/")
+	u.Path, _ = url.PathUnescape(u.RawPath)
+	return u.String()
 }
 
 func bloggerImageLink(raw string) string {

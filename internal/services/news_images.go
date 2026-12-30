@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -25,7 +26,7 @@ import (
 )
 
 type newsImageStore interface {
-	Mirror(context.Context, string) (string, error)
+	Mirror(context.Context, string, map[string]bool) (string, error)
 }
 
 type newsImageUploader interface {
@@ -62,7 +63,7 @@ func newR2NewsImageStore(client *external.Client, cfg config.NewsR2Config) *r2Ne
 	}
 }
 
-func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string) (string, error) {
+func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string, stored map[string]bool) (string, error) {
 	sourceURL = safeHTTPURL(sourceURL)
 	if sourceURL == "" {
 		return "", fmt.Errorf("invalid image URL")
@@ -84,6 +85,12 @@ func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string) (string
 		return "", fmt.Errorf("unsupported image content type %q", contentType)
 	}
 
+	digest := sha256.Sum256(data)
+	key := s.folder + "/" + hex.EncodeToString(digest[:]) + extension
+	publicURL := s.publicBaseURL + "/" + key
+	if stored[publicURL] {
+		return publicURL, nil
+	}
 	file, err := os.CreateTemp("", "tmp-api-news-*")
 	if err != nil {
 		return "", err
@@ -103,8 +110,6 @@ func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string) (string
 		return "", err
 	}
 
-	digest := sha256.Sum256(data)
-	key := s.folder + "/" + hex.EncodeToString(digest[:]) + extension
 	if _, err := s.uploader.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
 		Key:           aws.String(key),
@@ -115,7 +120,7 @@ func (s *r2NewsImageStore) Mirror(ctx context.Context, sourceURL string) (string
 	}); err != nil {
 		return "", err
 	}
-	return s.publicBaseURL + "/" + key, nil
+	return publicURL, nil
 }
 
 func newsImageContentType(data []byte) string {
@@ -171,24 +176,44 @@ func markMirrorURLFailed(sourceURL string) {
 // mirrorImages 尽力把资讯图片转存到对象存储。单张图片失败不会导致整个资讯源失败：
 // 失败的图片保留原始 URL（降级），并记录到冷却缓存中，短期内不再重试。
 func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem) {
-	sourceURLs := make(map[string]struct{})
-	for _, item := range items {
-		if item.Image != "" {
-			sourceURLs[item.Image] = struct{}{}
+	previews := make(map[string]struct{})
+	originals := make(map[string]struct{})
+	stored := make(map[string]bool)
+	bodies := make([]newsImageBody, len(items))
+	for i, item := range items {
+		if s.isMirrored(item.Image) {
+			stored[item.Image] = true
+		} else if item.Image != "" {
+			originals[item.Image] = struct{}{}
 		}
-		contentImages, err := newsContentImages(item.Content)
+		body, err := s.parseImageBody(item)
 		if err != nil {
 			slog.WarnContext(ctx, "parse news content images failed, keeping original content", "error", err)
 			continue
 		}
-		for _, sourceURL := range contentImages {
-			sourceURLs[sourceURL] = struct{}{}
+		bodies[i] = body
+		for _, picture := range body.pictures {
+			previews[picture.preview] = struct{}{}
 		}
 	}
 
-	mirrored := s.mirrorURLs(ctx, sourceURLs)
-	if len(mirrored) == 0 {
-		return
+	// 预览图成功后才替换原图链接，失败时保留旧 src 和重试需要的 Blogger 地址。
+	mirrored := s.mirrorURLs(ctx, previews, stored)
+	for _, dst := range mirrored {
+		stored[dst] = true
+	}
+	for _, body := range bodies {
+		for _, p := range body.pictures {
+			if p.full != "" && mirrored[p.preview] != "" {
+				originals[p.full] = struct{}{}
+			}
+		}
+	}
+	for src := range previews {
+		delete(originals, src)
+	}
+	for src, dst := range s.mirrorURLs(ctx, originals, stored) {
+		mirrored[src] = dst
 	}
 
 	for i := range items {
@@ -197,13 +222,12 @@ func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem)
 				items[i].Image = publicURL
 			}
 		}
-		content, err := replaceNewsContentImages(items[i].Content, mirrored)
+		content, err := bodies[i].rewrite(mirrored)
 		if err != nil {
-			slog.WarnContext(ctx, "rewrite news content images failed, keeping original content",
-				"error", err)
-			continue
+			slog.WarnContext(ctx, "rewrite news content images failed, keeping original content", "error", err)
+		} else if content != "" {
+			items[i].Content = content
 		}
-		items[i].Content = content
 	}
 }
 
@@ -211,7 +235,7 @@ func (s *NewsService) isMirrored(raw string) bool {
 	return s.imagePrefix != "" && strings.HasPrefix(raw, s.imagePrefix)
 }
 
-func (s *NewsService) mirrorURLs(ctx context.Context, sourceURLs map[string]struct{}) map[string]string {
+func (s *NewsService) mirrorURLs(ctx context.Context, sourceURLs map[string]struct{}, stored map[string]bool) map[string]string {
 	mirrored := make(map[string]string, len(sourceURLs))
 	var mirroredMu sync.Mutex
 	group, groupCtx := errgroup.WithContext(ctx)
@@ -220,12 +244,21 @@ func (s *NewsService) mirrorURLs(ctx context.Context, sourceURLs map[string]stru
 		if groupCtx.Err() != nil {
 			break
 		}
-		if s.isMirrored(sourceURL) || mirrorURLFailedRecently(sourceURL) {
+		if s.images == nil || s.isMirrored(sourceURL) {
+			mirroredMu.Lock()
+			mirrored[sourceURL] = sourceURL
+			mirroredMu.Unlock()
+			continue
+		}
+		if mirrorURLFailedRecently(sourceURL) {
 			continue
 		}
 		group.Go(func() error {
-			publicURL, err := s.images.Mirror(groupCtx, sourceURL)
+			publicURL, err := s.images.Mirror(groupCtx, sourceURL, stored)
 			if err != nil {
+				if groupCtx.Err() != nil || errors.Is(err, external.ErrRateLimitWait) {
+					return err
+				}
 				markMirrorURLFailed(sourceURL)
 				slog.WarnContext(ctx, "mirror news image failed, keeping original URL",
 					"source_url", sourceURL, "error", err)
@@ -241,67 +274,76 @@ func (s *NewsService) mirrorURLs(ctx context.Context, sourceURLs map[string]stru
 	return mirrored
 }
 
-func newsContentImages(content string) ([]string, error) {
-	nodes, err := parseNewsContent(content)
-	if err != nil {
-		return nil, err
-	}
-	var result []string
-	var walk func(*xhtml.Node)
-	walk = func(node *xhtml.Node) {
-		if node.Type == xhtml.ElementNode && node.Data == "img" {
-			for _, attribute := range node.Attr {
-				if attribute.Key == "src" {
-					if sourceURL := safeHTTPURL(attribute.Val); sourceURL != "" {
-						result = append(result, sourceURL)
-					}
-				}
-			}
-		}
-		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			walk(child)
-		}
-	}
-	for _, node := range nodes {
-		walk(node)
-	}
-	return result, nil
+type newsImageBody struct {
+	nodes    []*xhtml.Node
+	pictures []newsPicture
 }
 
-func replaceNewsContentImages(content string, mirrored map[string]string) (string, error) {
-	nodes, err := parseNewsContent(content)
+type newsPicture struct {
+	img, anchor   *xhtml.Node
+	preview, full string
+}
+
+func (s *NewsService) parseImageBody(item models.NewsItem) (newsImageBody, error) {
+	root := &xhtml.Node{Type: xhtml.ElementNode, Data: "body", DataAtom: atom.Body}
+	nodes, err := xhtml.ParseFragment(strings.NewReader(item.Content), root)
 	if err != nil {
-		return "", err
+		return newsImageBody{}, err
 	}
-	var walk func(*xhtml.Node) error
-	walk = func(node *xhtml.Node) error {
-		if node.Type == xhtml.ElementNode && node.Data == "img" {
-			for i, attribute := range node.Attr {
-				if attribute.Key != "src" {
-					continue
-				}
-				sourceURL := safeHTTPURL(attribute.Val)
-				if sourceURL == "" {
-					continue
-				}
-				// 镜像失败的图片保留原始 URL，不影响其它图片的替换。
-				if publicURL, ok := mirrored[sourceURL]; ok {
-					node.Attr[i].Val = publicURL
+	body := newsImageBody{nodes: nodes}
+	for _, n := range nodes {
+		root.AppendChild(n)
+	}
+	for img := range root.Descendants() {
+		if img.Type != xhtml.ElementNode || img.DataAtom != atom.Img {
+			continue
+		}
+		src := safeHTTPURL(newsAttr(img, "src"))
+		if src == "" {
+			continue
+		}
+		p := newsPicture{img: img, preview: src}
+		if item.Source == "scs" && img.Parent.DataAtom == atom.A {
+			full := bloggerImageLink(newsAttr(img.Parent, "href"))
+			if preview := scsPreviewURL(full); preview != "" {
+				p.anchor, p.full = img.Parent, full
+				if !s.isMirrored(src) || newsAttr(img, "loading") != "lazy" {
+					p.preview = preview
 				}
 			}
 		}
-		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			if err := walk(child); err != nil {
-				return err
+		body.pictures = append(body.pictures, p)
+	}
+	return body, nil
+}
+
+func (body newsImageBody) rewrite(mirrored map[string]string) (string, error) {
+	changed := false
+	for _, p := range body.pictures {
+		preview := mirrored[p.preview]
+		if preview == "" {
+			continue
+		}
+		if preview != newsAttr(p.img, "src") {
+			setNewsAttr(p.img, "src", preview)
+			changed = true
+		}
+		if p.anchor != nil {
+			if newsAttr(p.img, "loading") != "lazy" {
+				setNewsAttr(p.img, "loading", "lazy")
+				changed = true
+			}
+			if full := mirrored[p.full]; full != "" && full != p.full {
+				setNewsAttr(p.anchor, "href", full)
+				changed = true
 			}
 		}
-		return nil
+	}
+	if !changed {
+		return "", nil
 	}
 	var output strings.Builder
-	for _, node := range nodes {
-		if err := walk(node); err != nil {
-			return "", err
-		}
+	for _, node := range body.nodes {
 		if err := xhtml.Render(&output, node); err != nil {
 			return "", err
 		}
@@ -309,8 +351,12 @@ func replaceNewsContentImages(content string, mirrored map[string]string) (strin
 	return output.String(), nil
 }
 
-func parseNewsContent(content string) ([]*xhtml.Node, error) {
-	return xhtml.ParseFragment(strings.NewReader(content), &xhtml.Node{
-		Type: xhtml.ElementNode, Data: "body", DataAtom: atom.Body,
-	})
+func setNewsAttr(node *xhtml.Node, key, value string) {
+	for i := range node.Attr {
+		if node.Attr[i].Key == key {
+			node.Attr[i].Val = value
+			return
+		}
+	}
+	node.Attr = append(node.Attr, xhtml.Attribute{Key: key, Val: value})
 }

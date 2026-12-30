@@ -182,9 +182,23 @@ func TestSCSNewsCover(t *testing.T) {
 	}
 }
 
+func TestSCSBodyRetainsEscapedNamesAndUnrelatedLinks(t *testing.T) {
+	const full = "https://blogger.googleusercontent.com/img/b/asset/s1920/a%2Fb%20c.jpg?x=1&amp;y=2"
+	const src = "https://blogger.googleusercontent.com/img/b/asset/s320/a%2Fb%20c.jpg"
+	const link = `<a href="https://example.org/gallery.jpg"><img src="https://example.org/photo.jpg"></a>`
+	const body = `<a href="` + full + `"><img src="` + src + `"></a>` + link
+	items := []models.NewsItem{{Source: "scs", Content: body}, {Source: "truckersmp", Content: body}}
+	s := NewNewsService(nil, nil, newMemoryNewsStore(), 0, config.NewsConfig{})
+	s.mirrorImages(context.Background(), items)
+	if !strings.Contains(items[0].Content, "/s960/a%2Fb%20c.jpg?x=1&amp;y=2") || !strings.Contains(items[0].Content, full) || !strings.Contains(items[0].Content, `src="https://example.org/photo.jpg"`) || items[1].Content != body {
+		t.Fatalf("unexpected changes: %+v", items)
+	}
+}
+
 func TestSCSCoverSync(t *testing.T) {
 	const original = "https://blogger.googleusercontent.com/s1920/photo.jpg"
 	const preview = "https://blogger.googleusercontent.com/w640-h360/photo.jpg"
+	const upgraded = "https://blogger.googleusercontent.com/s960/photo.jpg"
 	const archived = "https://blogger.googleusercontent.com/s1920/archive.jpg"
 	const stored = `<a href="https://blogger.googleusercontent.com/s948/header.jpg"><img src="https://cdn.example.com/header.jpg"></a><a href="` + archived + `"><img src="https://cdn.example.com/inline.jpg"></a>`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +216,7 @@ func TestSCSCoverSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	items, err := s.List(ctx, "scs", 10)
-	if err != nil || len(items) != 1 || items[0].Image != original || !strings.Contains(items[0].Content, `src="`+preview+`"`) {
+	if err != nil || len(items) != 1 || items[0].Image != original || !strings.Contains(items[0].Content, `src="`+upgraded+`"`) || !strings.Contains(items[0].Content, `loading="lazy"`) {
 		t.Errorf("new article = %+v, err = %v", items, err)
 	}
 
@@ -222,6 +236,10 @@ func TestSCSCoverSync(t *testing.T) {
 			return "https://cdn.example.com/photo.jpg", nil
 		case archived:
 			return "https://cdn.example.com/archive.jpg", nil
+		case "https://blogger.googleusercontent.com/s960/archive.jpg":
+			return "https://cdn.example.com/preview.jpg", nil
+		case "https://blogger.googleusercontent.com/s948/header.jpg":
+			return "https://cdn.example.com/header.jpg", nil
 		default:
 			t.Errorf("unexpected mirror: %q", src)
 			return "", context.Canceled
@@ -233,7 +251,7 @@ func TestSCSCoverSync(t *testing.T) {
 		}
 	}
 	items, err = s.List(ctx, "scs", 10)
-	if err != nil || len(items) != 2 || items[0].Image != "https://cdn.example.com/photo.jpg" || items[0].Content != "stored body" || items[1].Image != "https://cdn.example.com/archive.jpg" || items[1].Content != stored || calls.Load() != 2 {
+	if err != nil || len(items) != 2 || items[0].Image != "https://cdn.example.com/photo.jpg" || items[0].Content != "stored body" || items[1].Image != "https://cdn.example.com/archive.jpg" || !strings.Contains(items[1].Content, `href="https://cdn.example.com/archive.jpg"`) || !strings.Contains(items[1].Content, `src="https://cdn.example.com/preview.jpg"`) || calls.Load() != 5 {
 		t.Fatalf("backfill = %+v, mirror calls = %d, err = %v", items, calls.Load(), err)
 	}
 }

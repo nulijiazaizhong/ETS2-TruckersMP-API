@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 
 	"golang.org/x/time/rate"
 )
+
+var ErrRateLimitWait = errors.New("local rate limit wait failed")
 
 type Client struct {
 	http     *http.Client
@@ -87,7 +90,10 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 	var lastErr error
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		if err := limiter.Wait(ctx); err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, fmt.Errorf("%w: %w", ErrRateLimitWait, err)
 		}
 		if attempt > 0 {
 			select {
