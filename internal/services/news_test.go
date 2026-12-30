@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,14 +18,36 @@ import (
 
 // memoryNewsStore 是 newsStore 的内存测试替身。
 type memoryNewsStore struct {
-	items map[string][]models.NewsItem // key: source
+	items    map[string][]models.NewsItem // key: source
+	selected map[string]bool
 }
 
 func newMemoryNewsStore() *memoryNewsStore {
-	return &memoryNewsStore{items: make(map[string][]models.NewsItem)}
+	return &memoryNewsStore{items: make(map[string][]models.NewsItem), selected: make(map[string]bool)}
+}
+
+func (m *memoryNewsStore) PendingSCSCovers(_ context.Context) ([]models.NewsItem, error) {
+	var pending []models.NewsItem
+	for _, item := range m.items["scs"] {
+		if !m.selected[item.ID] {
+			pending = append(pending, item)
+		}
+	}
+	return pending, nil
+}
+
+func (m *memoryNewsStore) UpdateSCSCover(_ context.Context, id, image string) error {
+	for i, item := range m.items["scs"] {
+		if item.ID == id {
+			m.items["scs"][i].Image = image
+			m.selected[id] = true
+		}
+	}
+	return nil
 }
 
 func (m *memoryNewsStore) SaveNewsArticle(_ context.Context, item models.NewsItem) error {
+	m.selected[item.ID] = true
 	list := m.items[item.Source]
 	for i, existing := range list {
 		if existing.ID == item.ID {
@@ -116,7 +139,7 @@ func TestParseAtomNewsAndSanitizeHTML(t *testing.T) {
 		t.Fatal(err)
 	}
 	item := buildNewsItem(config.NewsSourceConfig{Key: "scs", Name: "SCS Software"}, entries[0], "https://news.example.com")
-	if item.Author != "Alex" || item.Image != "https://blogger.googleusercontent.com/cover.jpg" {
+	if item.Author != "Alex" || item.Image != "https://blogger.googleusercontent.com/full.jpg" {
 		t.Fatalf("unexpected item: %+v", item)
 	}
 	for _, forbidden := range []string{"script", "javascript:", "onerror", "alert(1)"} {
@@ -126,6 +149,160 @@ func TestParseAtomNewsAndSanitizeHTML(t *testing.T) {
 	}
 	if !strings.Contains(item.Content, `rel="noopener noreferrer nofollow"`) || !strings.Contains(item.Description, "Dear community") {
 		t.Fatalf("unexpected sanitized content: %s / %s", item.Content, item.Description)
+	}
+}
+
+func TestSCSNewsCover(t *testing.T) {
+	const thumbnail = "https://blogger.googleusercontent.com/s72-c/intro.jpg"
+	const intro = `<a href="https://blogger.googleusercontent.com/s948/intro.jpg"><img data-original-width="948" data-original-height="159" src="https://blogger.googleusercontent.com/w640/intro.jpg"></a>`
+	const wide = `<a href="https://blogger.googleusercontent.com/s1920/wide.jpg"><img data-original-width="1920" data-original-height="622" src="https://blogger.googleusercontent.com/w640/wide.jpg"></a>`
+	const mapImage = `<a href="https://blogger.googleusercontent.com/s3429/map.jpg"><img data-original-width="3429" data-original-height="1775" src="https://blogger.googleusercontent.com/w640/map.jpg"></a>`
+	const screen = `<a href="https://blogger.googleusercontent.com/s1920/screen.jpg"><span><img data-original-width="1920" data-original-height="1080" src="https://blogger.googleusercontent.com/w640/screen.jpg"></span></a>`
+	for _, test := range []struct{ name, content, want string }{
+		{"closest to 16:9", intro + mapImage + screen, "https://blogger.googleusercontent.com/s1920/screen.jpg"},
+		{"wide banner fallback", wide, "https://blogger.googleusercontent.com/s1920/wide.jpg"},
+		{"prefer original over earlier preview", `<img data-original-width="1920" data-original-height="1080" src="https://blogger.googleusercontent.com/w640/first.jpg">` + screen, "https://blogger.googleusercontent.com/s1920/screen.jpg"},
+		{"original before preview fallback", `<img src="https://example.org/preview.jpg">` + wide, "https://blogger.googleusercontent.com/s1920/wide.jpg"},
+		{"minimum width", intro + `<img data-original-width="1279" data-original-height="720" src="https://example.com/small.jpg"><img data-original-width="1280" data-original-height="720" src="https://example.com/hd.jpg">`, "https://example.com/hd.jpg"},
+		{"ignore hidden images", `<template>` + screen + `</template>` + intro, "https://blogger.googleusercontent.com/s948/intro.jpg"},
+		{"ignore linked pages", `<a href="https://example.org/post"><img src="https://example.org/photo.jpg"></a>`, "https://example.org/photo.jpg"},
+		{"ignore unrelated image hosts", `<a href="https://blogger.googleusercontent.com.example.org/other.jpg"><img src="https://example.org/photo.jpg"></a>`, "https://example.org/photo.jpg"},
+		{"thumbnail fallback", `<img src="javascript:alert(1)">`, thumbnail},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			item := buildNewsItem(config.NewsSourceConfig{Key: "scs"}, feedEntry{Image: thumbnail, Content: test.content}, "")
+			if item.Image != test.want {
+				t.Fatalf("image = %q, want %q", item.Image, test.want)
+			}
+		})
+	}
+	item := buildNewsItem(config.NewsSourceConfig{Key: "truckersmp"}, feedEntry{Image: thumbnail, Content: screen}, "")
+	if item.Image != thumbnail {
+		t.Fatalf("TruckersMP enclosure replaced by %q", item.Image)
+	}
+}
+
+func TestSCSCoverSync(t *testing.T) {
+	const original = "https://blogger.googleusercontent.com/s1920/photo.jpg"
+	const preview = "https://blogger.googleusercontent.com/w640-h360/photo.jpg"
+	const archived = "https://blogger.googleusercontent.com/s1920/archive.jpg"
+	const stored = `<a href="https://blogger.googleusercontent.com/s948/header.jpg"><img src="https://cdn.example.com/header.jpg"></a><a href="` + archived + `"><img src="https://cdn.example.com/inline.jpg"></a>`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/feed" {
+			t.Errorf("unexpected dispatch: %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"feed":{"entry":[{"id":{"$t":"existing"},"title":{"$t":"SCS"},"link":[{"rel":"alternate","href":"https://blog.scssoft.com/post"}],"published":{"$t":"2026-12-01T12:00:00Z"},"media$thumbnail":{"url":"https://blogger.googleusercontent.com/s72-c/photo.jpg"},"content":{"$t":"<a href='` + original + `'><img data-original-width='1920' data-original-height='1080' src='` + preview + `'></a>"}}]}}`))
+	}))
+	defer server.Close()
+	cfg := config.NewsConfig{Sources: []config.NewsSourceConfig{{Key: "scs", URL: server.URL + "/feed"}}}
+	ctx := context.Background()
+	store := newMemoryNewsStore()
+	s := NewNewsService(external.New(time.Second, 0, 0, 1000), nil, store, 0, cfg)
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.List(ctx, "scs", 10)
+	if err != nil || len(items) != 1 || items[0].Image != original || !strings.Contains(items[0].Content, `src="`+preview+`"`) {
+		t.Errorf("new article = %+v, err = %v", items, err)
+	}
+
+	store = newMemoryNewsStore()
+	store.items["scs"] = []models.NewsItem{
+		{ID: "scs:815841d13f46", Source: "scs", Image: "https://cdn.example.com/old.jpg", Content: "stored body"},
+		{ID: "scs:archive", Source: "scs", Image: "https://cdn.example.com/old.jpg", Content: stored},
+	}
+	cfg.BlogBaseURL, cfg.GitHubToken = "https://news.example.com", "test-token"
+	s = NewNewsService(external.New(time.Second, 0, 0, 1000), nil, store, 0, cfg)
+	s.githubAPIBaseURL, s.imagePrefix = server.URL, "https://cdn.example.com/"
+	var calls atomic.Int32
+	s.images = newsImageStoreFunc(func(_ context.Context, src string) (string, error) {
+		calls.Add(1)
+		switch src {
+		case original:
+			return "https://cdn.example.com/photo.jpg", nil
+		case archived:
+			return "https://cdn.example.com/archive.jpg", nil
+		default:
+			t.Errorf("unexpected mirror: %q", src)
+			return "", context.Canceled
+		}
+	})
+	for range 2 {
+		if err := s.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err = s.List(ctx, "scs", 10)
+	if err != nil || len(items) != 2 || items[0].Image != "https://cdn.example.com/photo.jpg" || items[0].Content != "stored body" || items[1].Image != "https://cdn.example.com/archive.jpg" || items[1].Content != stored || calls.Load() != 2 {
+		t.Fatalf("backfill = %+v, mirror calls = %d, err = %v", items, calls.Load(), err)
+	}
+}
+
+func TestSCSBackfillReusesMirroredPreview(t *testing.T) {
+	const preview = "https://cdn.example.com/news/preview.jpg"
+	const failed = "https://example.org/unavailable.jpg"
+	store := newMemoryNewsStore()
+	store.items["scs"] = []models.NewsItem{{ID: "old", Source: "scs", Image: "https://cdn.example.com/news/thumb.jpg", Content: `<img src="` + preview + `"><img src="` + failed + `">`}}
+	s := NewNewsService(nil, nil, store, 0, config.NewsConfig{})
+	s.imagePrefix = "https://cdn.example.com/news/"
+	s.images = newsImageStoreFunc(func(_ context.Context, src string) (string, error) {
+		if src != failed {
+			t.Errorf("already mirrored: %s", src)
+		}
+		return "", context.DeadlineExceeded
+	})
+	ctx := context.Background()
+	if err := s.backfillSCSCovers(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		s.backfillMirroredImages(ctx)
+	}
+	if got := store.items["scs"][0].Image; got != preview {
+		t.Fatalf("image = %q, want %q", got, preview)
+	}
+}
+
+type failingCoverStore struct{ *memoryNewsStore }
+
+func (s failingCoverStore) UpdateSCSCover(ctx context.Context, id, image string) error {
+	if id == "failed" {
+		return context.DeadlineExceeded
+	}
+	return s.memoryNewsStore.UpdateSCSCover(ctx, id, image)
+}
+
+func TestSCSBackfillReportsWriteFailureAndContinues(t *testing.T) {
+	store := failingCoverStore{newMemoryNewsStore()}
+	store.items["scs"] = []models.NewsItem{{ID: "failed"}, {ID: "ok"}}
+	s := NewNewsService(nil, nil, store, 0, config.NewsConfig{})
+	err := s.backfillSCSCovers(context.Background(), nil)
+	if err == nil || !store.selected["ok"] || store.selected["failed"] {
+		t.Fatalf("err = %v, completed = %v", err, store.selected)
+	}
+}
+
+func TestSCSBackfillKeepsExistingCoverOnFailure(t *testing.T) {
+	const old = "https://cdn.example.com/previous.jpg"
+	const full = "https://blogger.googleusercontent.com/s1920/retry.jpg"
+	store := newMemoryNewsStore()
+	store.items["scs"] = []models.NewsItem{{ID: "old", Source: "scs", Image: old, Content: `<a href="` + full + `"><img src="https://cdn.example.com/preview.jpg"></a>`}}
+	s := NewNewsService(nil, nil, store, 0, config.NewsConfig{})
+	s.images = newsImageStoreFunc(func(context.Context, string) (string, error) { return "", context.DeadlineExceeded })
+	ctx := context.Background()
+	if err := s.backfillSCSCovers(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := store.PendingSCSCovers(ctx)
+	if err != nil || len(pending) != 1 || pending[0].Image != old {
+		t.Fatalf("after failed mirror: %+v, err = %v", pending, err)
+	}
+	s.images = nil
+	if err := s.backfillSCSCovers(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.items["scs"][0].Image; got != full {
+		t.Fatalf("without R2 got %q, want %q", got, full)
 	}
 }
 
@@ -199,7 +376,7 @@ func TestNewsServiceSyncSkipsBlogDispatchWithoutBaseURL(t *testing.T) {
 	store := newMemoryNewsStore()
 	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, store, 0, config.NewsConfig{
 		GitHubRepository: "owner/blog", GitHubToken: "test-token",
-		Sources:          []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
+		Sources: []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
 	})
 	service.githubAPIBaseURL = server.URL
 	if err := service.Sync(context.Background()); err != nil {
@@ -262,7 +439,7 @@ func TestNewsServiceDispatchesOnlyNewItemsAndRetries(t *testing.T) {
 	service := NewNewsService(external.New(time.Second, 0, 0, 1000), newsMemoryCache{}, store, 0, config.NewsConfig{
 		BlogBaseURL: "https://news.example.com", CacheTTL: config.Duration{Duration: time.Hour},
 		GitHubRepository: "owner/blog", GitHubToken: "test-token",
-		Sources:          []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
+		Sources: []config.NewsSourceConfig{{Key: "scs", Name: "SCS Software", URL: server.URL + "/feed"}},
 	})
 	service.githubAPIBaseURL = server.URL
 

@@ -118,7 +118,15 @@ curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&include=news,events&news
 
 ## 官方资讯
 
-`/api/v1/news/list` 支持 `source=scs|truckersmp` 和 `limit=1..100`，结果按发布时间倒序并缓存 10 分钟。SCS 使用 FeedBurner Atom，TruckersMP 使用博客 RSS；网络无法直连 FeedBurner 时可通过标准 `HTTPS_PROXY` 环境变量使用代理。
+`/api/v1/news/list` 支持 `source=scs|truckersmp` 和 `limit=1..100`，从数据库按发布时间倒序读取。后台同步 SCS 的 Blogger JSON 和 TruckersMP 的博客 RSS，可通过 `HTTPS_PROXY` 配置代理。
+
+SCS 的 `image` 优先采用原始宽度至少 1280 像素、宽高比在 1.6 到 2.0 之间且最接近 16:9 的配图。原图链接优先于预览图。缺少合适的横图时，依次回退到第一张可用的 Blogger 原图、正文预览图和订阅缩略图。正文保留预览尺寸。
+
+**已有数据库升级前需执行 `migrations/010_news_cover.sql`**。下次 SCS 同步成功后自动回填历史封面，订阅范围外的文章按已存正文中的 Blogger 链接估计图片尺寸。启用 R2 时，转存失败会保留旧封面并在后续同步中重试。回填不会触发博客建文。
+
+```bash
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < migrations/010_news_cover.sql
+```
 
 `NEWS_BLOG_BASE_URL` 用于生成 `articleUrl` 和 `shareUrl`，必须显式设置，没有默认地址。未设置或留空时，这两个字段返回空字符串，且不会触发 GitHub 工作流；资讯查询与缓存不受影响。配置后，Astro_Momo 仓库的工作流可调用此接口自动创建文章，并通过 `/other/translation` 将标题、摘要和正文翻译成中文；因此同步资讯前必须启用 Index-Translate 或百度翻译。博客构建时生成中文分享海报。默认翻译提示词会保留数字与字母占位符；自定义 `ai.prompt` 时也应保留这一要求。接口会移除脚本、事件属性及非 HTTP(S) 链接，将安全的 YouTube iframe 转换为普通链接并移除其他 iframe，响应正文仍为 HTML；Astro_Momo 同步写文时再转换为 Markdown 及 YouTube、Steam 卡片，避免把不可信 Feed 内容直接发布到博客。
 
@@ -130,7 +138,7 @@ curl "http://127.0.0.1:9100/api/v1/vtc/info?vtcId=87113&include=news,events&news
 
 `NEWS_R2_MIRROR_TIMEOUT` 控制图片下载与上传的总超时，默认为 `5m`，与 Feed 抓取的 20 秒超时相互独立。启用 R2 时，HTTP 写超时会自动设置为镜像超时加 30 秒，避免镜像期间连接提前断开。
 
-对象按图片内容哈希命名并去重，下载的临时文件在上传结束后立即删除，API 服务器不持久缓存图片；Redis 仍只缓存资讯 JSON。任一转存失败会使该来源本次抓取失败，不会返回未替换的官方图片地址。五项必需配置必须同时填写，全部留空则关闭转存。
+对象按图片内容哈希命名并去重，下载的临时文件在上传结束后立即删除。新文章的图片转存失败时会暂时保留源站 URL，后台定期重试。五项必需配置必须同时填写，全部留空则关闭转存。
 
 ## 同步与可靠性
 

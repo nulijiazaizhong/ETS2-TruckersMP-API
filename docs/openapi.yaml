@@ -60,12 +60,12 @@ paths:
     get:
       tags: [News]
       summary: 获取官方资讯
-      description: 统一整理 SCS Software 与 TruckersMP 的 RSS/Atom，清理 HTML，并返回 Astro_Momo 文章及分享海报地址。
+      description: 后台同步 SCS Software 和 TruckersMP 订阅源，清理 HTML，并返回 Astro_Momo 文章及分享海报地址。
       operationId: listNews
       parameters:
         - name: source
           in: query
-          description: 缺省返回全部平台；单平台查询失败时返回 502，全部查询会保留其他可用平台。
+          description: 按资讯来源筛选，缺省返回全部平台。
           schema: {type: string, enum: [scs, truckersmp]}
         - name: limit
           in: query
@@ -84,7 +84,7 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
-        "502": {$ref: "#/components/responses/UpstreamError"}
+        "500": {description: 查询资讯失败}
   /api/v1/player/info:
     get:
       tags: [Player]
@@ -855,8 +855,8 @@ components:
         sourceName: {type: string}
         title: {type: string}
         description: {type: string}
-        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML；配置 R2 后图片 src 使用 CDN 或 R2 公开地址}
-        image: {type: string, description: 封面 URL；配置 R2 后使用 CDN 或 R2 公开地址，无法取得时为空字符串}
+        content: {type: string, description: 仅保留安全标签与 HTTP(S) 链接的 HTML。转存成功的图片使用 CDN 或 R2 公开地址，失败时保留源站地址。}
+        image: {type: string, description: 封面 URL。SCS 优先选用接近 16:9 的高清横图。转存成功后使用 CDN 或 R2 公开地址，无封面时为空字符串。}
         link: {type: string, description: 原始资讯地址}
         articleUrl: {type: string, description: Astro_Momo 自动文章地址；未配置 NEWS_BLOG_BASE_URL 时为空字符串}
         shareUrl: {type: string, description: Astro_Momo 构建时生成的分享海报；未配置 NEWS_BLOG_BASE_URL 时为空字符串}

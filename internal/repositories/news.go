@@ -74,15 +74,39 @@ func (r *Repository) SaveNewsArticle(ctx context.Context, item models.NewsItem) 
 		categories = []byte(`[]`)
 	}
 	_, err = r.Pool.Exec(ctx, `INSERT INTO news_article
-		(id,slug,source,source_name,title,description,content,image,link,article_url,share_url,published_at,author,categories,updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())
+		(id,slug,source,source_name,title,description,content,image,link,article_url,share_url,published_at,author,categories,updated_at,cover_selected)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),true)
 		ON CONFLICT (id) DO UPDATE SET
 		slug=EXCLUDED.slug,source_name=EXCLUDED.source_name,title=EXCLUDED.title,description=EXCLUDED.description,
 		content=EXCLUDED.content,image=EXCLUDED.image,link=EXCLUDED.link,article_url=EXCLUDED.article_url,
 		share_url=EXCLUDED.share_url,published_at=EXCLUDED.published_at,author=EXCLUDED.author,
-		categories=EXCLUDED.categories,updated_at=now()`,
+		categories=EXCLUDED.categories,updated_at=now(),cover_selected=true`,
 		item.ID, item.Slug, item.Source, item.SourceName, item.Title, item.Description, item.Content,
 		item.Image, item.Link, item.ArticleURL, item.ShareURL, item.PublishedAt, item.Author, categories)
+	return err
+}
+
+func (r *Repository) PendingSCSCovers(ctx context.Context) ([]models.NewsItem, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT id, image, content FROM news_article
+		WHERE source='scs' AND NOT cover_selected ORDER BY published_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []models.NewsItem
+	for rows.Next() {
+		var item models.NewsItem
+		if err := rows.Scan(&item.ID, &item.Image, &item.Content); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *Repository) UpdateSCSCover(ctx context.Context, id, image string) error {
+	_, err := r.Pool.Exec(ctx, `UPDATE news_article SET image=$2, cover_selected=true, updated_at=now()
+		WHERE id=$1 AND source='scs' AND NOT cover_selected`, id, image)
 	return err
 }
 

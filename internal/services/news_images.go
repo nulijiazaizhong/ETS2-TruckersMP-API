@@ -186,12 +186,41 @@ func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem)
 		}
 	}
 
+	mirrored := s.mirrorURLs(ctx, sourceURLs)
+	if len(mirrored) == 0 {
+		return
+	}
+
+	for i := range items {
+		if items[i].Image != "" {
+			if publicURL, ok := mirrored[items[i].Image]; ok {
+				items[i].Image = publicURL
+			}
+		}
+		content, err := replaceNewsContentImages(items[i].Content, mirrored)
+		if err != nil {
+			slog.WarnContext(ctx, "rewrite news content images failed, keeping original content",
+				"error", err)
+			continue
+		}
+		items[i].Content = content
+	}
+}
+
+func (s *NewsService) isMirrored(raw string) bool {
+	return s.imagePrefix != "" && strings.HasPrefix(raw, s.imagePrefix)
+}
+
+func (s *NewsService) mirrorURLs(ctx context.Context, sourceURLs map[string]struct{}) map[string]string {
 	mirrored := make(map[string]string, len(sourceURLs))
 	var mirroredMu sync.Mutex
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(4)
 	for sourceURL := range sourceURLs {
-		if mirrorURLFailedRecently(sourceURL) {
+		if groupCtx.Err() != nil {
+			break
+		}
+		if s.isMirrored(sourceURL) || mirrorURLFailedRecently(sourceURL) {
 			continue
 		}
 		group.Go(func() error {
@@ -209,21 +238,7 @@ func (s *NewsService) mirrorImages(ctx context.Context, items []models.NewsItem)
 		})
 	}
 	_ = group.Wait()
-
-	for i := range items {
-		if items[i].Image != "" {
-			if publicURL, ok := mirrored[items[i].Image]; ok {
-				items[i].Image = publicURL
-			}
-		}
-		content, err := replaceNewsContentImages(items[i].Content, mirrored)
-		if err != nil {
-			slog.WarnContext(ctx, "rewrite news content images failed, keeping original content",
-				"error", err)
-			continue
-		}
-		items[i].Content = content
-	}
+	return mirrored
 }
 
 func newsContentImages(content string) ([]string, error) {

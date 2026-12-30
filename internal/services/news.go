@@ -47,13 +47,15 @@ type NewsService struct {
 	mirrorMu           sync.Mutex
 	repo               newsStore
 	syncInterval       time.Duration
-	imageBaseHost       string
+	imagePrefix        string
 }
 
 // newsStore 是资讯持久化所需的存储接口，由 repositories.Repository 实现。
 type newsStore interface {
 	NewsList(ctx context.Context, source string, limit int) ([]models.NewsItem, error)
 	NewsIDs(ctx context.Context) (map[string]bool, error)
+	PendingSCSCovers(ctx context.Context) ([]models.NewsItem, error)
+	UpdateSCSCover(ctx context.Context, id, image string) error
 	SaveNewsArticle(ctx context.Context, item models.NewsItem) error
 	UpdateNewsArticleImages(ctx context.Context, update repositories.NewsImageUpdate) error
 }
@@ -80,7 +82,7 @@ func NewNewsService(client *external.Client, cacheStore newsCache, store newsSto
 		githubAPIBaseURL: "https://api.github.com", cachePrefix: "news:",
 		feedTimeout: 20 * time.Second, imageMirrorTimeout: 90 * time.Second,
 		mirrorInFlight: make(map[string]bool),
-		repo: store, syncInterval: syncInterval,
+		repo:           store, syncInterval: syncInterval,
 	}
 	if cfg.R2.MirrorTimeout.Duration > 0 {
 		service.imageMirrorTimeout = cfg.R2.MirrorTimeout.Duration
@@ -90,9 +92,7 @@ func NewNewsService(client *external.Client, cacheStore newsCache, store newsSto
 		service.images = imageStore
 		cacheDigest := sha256.Sum256([]byte(imageStore.publicBaseURL + "\x00" + imageStore.folder))
 		service.cachePrefix = "news:r2:" + hex.EncodeToString(cacheDigest[:])[:12] + ":"
-		if parsed, parseErr := url.Parse(imageStore.publicBaseURL); parseErr == nil {
-			service.imageBaseHost = parsed.Host
-		}
+		service.imagePrefix = imageStore.publicBaseURL + "/" + imageStore.folder + "/"
 		slog.Info("news R2 image mirroring enabled", "bucket", cfg.R2.Bucket, "public_base_url", cfg.R2.PublicBaseURL, "cdn_base_url", cfg.R2.CDNBaseURL, "folder", cfg.R2.ObjectFolder())
 	}
 	return service
@@ -208,22 +208,22 @@ func (s *NewsService) syncSource(ctx context.Context, source config.NewsSourceCo
 	}
 	if len(fresh) == 0 {
 		slog.InfoContext(ctx, "news source up to date", "source", source.Key)
-		return nil
+	} else {
+		slog.InfoContext(ctx, "news articles synced", "source", source.Key, "new", len(fresh))
+		freshIDs := make([]string, 0, len(fresh))
+		for _, item := range fresh {
+			freshIDs = append(freshIDs, item.ID)
+		}
+		s.dispatchNewItems(ctx, source.Key, freshIDs)
 	}
-	slog.InfoContext(ctx, "news articles synced", "source", source.Key, "new", len(fresh))
-	freshIDs := make([]string, 0, len(fresh))
-	for _, item := range fresh {
-		freshIDs = append(freshIDs, item.ID)
+	if source.Key == "scs" {
+		return s.backfillSCSCovers(ctx, items)
 	}
-	s.dispatchNewItems(ctx, source.Key, freshIDs)
 	return nil
 }
 
-// backfillMirroredImages 扫描库中仍指向源站的图片（封面或正文 <img>），
-// 重试镜像到 R2 并原地更新文章。用于修复入库时镜像失败、之后源站恢复的场景。
-// newsContentHasExternalImage 判断正文中是否仍有指向非镜像主机的 <img>。
-func newsContentHasExternalImage(content, baseHost string) bool {
-	if content == "" || baseHost == "" {
+func newsContentHasExternalImage(content, imagePrefix string) bool {
+	if content == "" || imagePrefix == "" {
 		return false
 	}
 	for {
@@ -245,7 +245,7 @@ func newsContentHasExternalImage(content, baseHost string) bool {
 					quoted = quoted[:qEnd]
 				}
 			}
-			if quoted != "" && !strings.Contains(quoted, baseHost) {
+			if quoted != "" && !strings.HasPrefix(quoted, imagePrefix) {
 				return true
 			}
 		}
@@ -254,7 +254,7 @@ func newsContentHasExternalImage(content, baseHost string) bool {
 }
 
 func (s *NewsService) backfillMirroredImages(ctx context.Context) {
-	if s.images == nil || s.repo == nil || s.imageBaseHost == "" {
+	if s.images == nil || s.repo == nil || s.imagePrefix == "" {
 		return
 	}
 	items, err := s.repo.NewsList(ctx, "", 0)
@@ -265,28 +265,15 @@ func (s *NewsService) backfillMirroredImages(ctx context.Context) {
 	updated := 0
 	for i := range items {
 		item := items[i]
-		changed := false
-		if item.Image != "" && !strings.Contains(item.Image, s.imageBaseHost) {
-			one := []models.NewsItem{item}
-			s.mirrorImages(ctx, one)
-			if one[0].Image != item.Image {
-				item.Image = one[0].Image
-				changed = true
-			}
+		if (item.Image == "" || s.isMirrored(item.Image)) && !newsContentHasExternalImage(item.Content, s.imagePrefix) {
+			continue
 		}
-		if newsContentHasExternalImage(item.Content, s.imageBaseHost) {
-			one := []models.NewsItem{item}
-			s.mirrorImages(ctx, one)
-			if one[0].Content != item.Content {
-				item.Content = one[0].Content
-				changed = true
-			}
-		}
-		if !changed {
+		s.mirrorImages(ctx, items[i:i+1])
+		if items[i].Image == item.Image && items[i].Content == item.Content {
 			continue
 		}
 		if err := s.repo.UpdateNewsArticleImages(ctx, repositories.NewsImageUpdate{
-			ID: item.ID, Image: item.Image, Content: item.Content,
+			ID: item.ID, Image: items[i].Image, Content: items[i].Content,
 		}); err != nil {
 			slog.WarnContext(ctx, "backfill: update article images failed", "id", item.ID, "error", err)
 			continue
@@ -578,7 +565,11 @@ func buildNewsItem(source config.NewsSourceConfig, entry feedEntry, blogBaseURL 
 	}
 	description := truncateRunes(plainText(summarySource), 260)
 	image := safeHTTPURL(entry.Image)
-	if image == "" {
+	if source.Key == "scs" {
+		if cover := scsCover(entry.Content); cover != "" {
+			image = cover
+		}
+	} else if image == "" {
 		image = firstImage(content)
 	}
 	categories := cleanStrings(entry.Categories)
